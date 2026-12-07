@@ -297,7 +297,7 @@ if not API_KEY:
 
 # ---------- Page ----------
 st.title("🏦 Federal Reserve H.4.1 — Assets & Liabilities (Reserves Impact)")
-st.caption("Weekly change vs prior week, and Annual change vs fixed baseline 2025-01-01")
+st.caption("Weekly change vs prior week; charts and tables vs fixed baseline 2026-01-01; Annual Net Impact vs 52 weeks ago")
 
 # ---------- Helpers ----------
 def clean_num(x):
@@ -353,7 +353,8 @@ TARGET_SERIES_ID = "WSHOSHO"  # weekly Wednesday (H.4.1)
 _latest = get_latest_available_date(TARGET_SERIES_ID) or "2025-09-03"
 t       = pd.to_datetime(_latest).date()       # latest Wednesday
 t_w     = t - timedelta(days=7)                # previous week
-t_fixed = date(2025, 1, 1)                     # fixed baseline
+t_fixed = date(2026, 1, 1)                     # fixed baseline
+t_annual = t - timedelta(weeks=52)           # rolling annual comparison
 
 # Header chip with latest date
 c1, _ = st.columns([1, 3])
@@ -378,7 +379,8 @@ with c1:
 with st.spinner("Fetching H.4.1 data..."):
     vals_t = get_table_values(t.isoformat())
     vals_w = get_table_values(t_w.isoformat())
-    vals_y = get_table_values(t_fixed.isoformat())   # annual baseline fixed to 2025-01-01
+    vals_y = get_table_values(t_fixed.isoformat())   # fixed chart baseline
+    vals_annual = get_table_values(t_annual.isoformat())
 
 # ---------- Calculations ----------
 def net_sec(vdict):
@@ -491,24 +493,24 @@ with row1_right:
 
 st.markdown("---")
 
-# Row 2 — 2025-01-01 baseline
+# Row 2 — 2026-01-01 baseline
 st.markdown(
-    f"### Charts {badge('2025-01-01 BASELINE', bg='#DBEAFE', fg='#1E3A8A', br='#BFDBFE')}",
+    f"### Charts {badge('2026-01-01 BASELINE', bg='#DBEAFE', fg='#1E3A8A', br='#BFDBFE')}",
     unsafe_allow_html=True
 )
 row2_left, row2_right = st.columns(2, gap="large")
 with row2_left:
-    st.subheader("Assets — Annual change vs baseline (billions)")
+    st.subheader("Assets — Change vs baseline (billions)")
     plot_barh_billions(
         df_assets, 'annual',
-        f"Annual change vs baseline {t_fixed} ({t.strftime('%b %d, %Y')} vs {t_fixed.strftime('%b %d, %Y')})",
+        f"Change vs baseline {t_fixed} ({t.strftime('%b %d, %Y')} vs {t_fixed.strftime('%b %d, %Y')})",
         "Change (billions of dollars)"
     )
 with row2_right:
-    st.subheader("Liabilities — Annual reserve impact (billions)")
+    st.subheader("Liabilities — Reserve impact vs baseline (billions)")
     plot_barh_billions(
         df_liab, 'annual_impact',
-        f"Annual impact vs baseline {t_fixed} ({t.strftime('%b %d, %Y')} vs {t_fixed.strftime('%b %d, %Y')})",
+        f"Impact vs baseline {t_fixed} ({t.strftime('%b %d, %Y')} vs {t_fixed.strftime('%b %d, %Y')})",
         "Reserve impact (billions of dollars)"
     )
 
@@ -537,20 +539,29 @@ liab_annual   = float(df_liab["annual_impact"].sum()) if not df_liab.empty else 
 RB_NAME    = "Reserve balances with Federal Reserve Banks"
 rb_latest  = lookup(vals_t, RB_NAME, default=math.nan)
 rb_weekago = lookup(vals_w, RB_NAME, default=math.nan)
-rb_base    = lookup(vals_y, RB_NAME, default=math.nan)   # baseline (e.g., 2025-01-01)
+rb_yearago = lookup(vals_annual, RB_NAME, default=math.nan)
 
-if np.isnan(rb_latest) or np.isnan(rb_weekago) or np.isnan(rb_base):
-    # fallback to component sums if the line is not found
-    net_weekly = assets_weekly + liab_weekly
-    net_annual = assets_annual + liab_annual
-else:
-    # direct change in reserve balances → this is the true net impact
+if pd.notna(rb_latest) and pd.notna(rb_weekago):
     net_weekly = rb_latest - rb_weekago
-    net_annual = rb_latest - rb_base
+else:
+    net_weekly = assets_weekly + liab_weekly
 
-# (opsiyonel: kontrol için küçük not)
-# st.caption(f"Debug RB (M$): latest={rb_latest:,.0f}, wk_ago={rb_weekago:,.0f}, base={rb_base:,.0f} → Δw={net_weekly:,.0f}, Δa={net_annual:,.0f}")
-
+if pd.notna(rb_latest) and pd.notna(rb_yearago):
+    net_annual = rb_latest - rb_yearago
+else:
+    net_annual = (
+        sum(
+            net_sec(vals_t) - net_sec(vals_annual)
+            if orig == "Securities held outright"
+            else lookup(vals_t, orig) - lookup(vals_annual, orig)
+            for orig in assets_map
+        )
+        - sum(
+            lookup(vals_t, orig) - lookup(vals_annual, orig)
+            for orig in liab_map
+        )
+    )
+    st.warning("Annual Net Impact estimated from components; official reserve balance unavailable.")
 
 # Akıllı özet kartları
 create_smart_summary_cards(
@@ -558,18 +569,19 @@ create_smart_summary_cards(
     liab_weekly, liab_annual,
     net_weekly, net_annual
 )
+st.caption(f"Annual Net Impact: {t.isoformat()} vs {t_annual.isoformat()} (52 weeks)")
 
- # ---------- Raw values table (Latest, Week-ago, 2025-01-01) ----------
-vals_2025 = get_table_values(t_fixed.isoformat())
-all_series = sorted(set(vals_t.keys()) | set(vals_w.keys()) | set(vals_2025.keys()))
+ # ---------- Raw values table (Latest, Week-ago, 2026-01-01) ----------
+all_series = sorted(set(vals_t.keys()) | set(vals_w.keys()) | set(vals_y.keys()) | set(vals_annual.keys()))
 df_raw = pd.DataFrame([{
         "Series": s,
         f"Latest {t.isoformat()} ($M)": vals_t.get(s, math.nan),
         f"Week-ago {t_w.isoformat()} ($M)": vals_w.get(s, math.nan),
-        "2025-01-01 ($M)": vals_2025.get(s, math.nan),
+        "2026-01-01 ($M)": vals_y.get(s, math.nan),
+        f"52 weeks ago {t_annual.isoformat()} ($M)": vals_annual.get(s, math.nan),
     } for s in all_series])
 st.markdown("---")
-st.subheader("Raw H.4.1 values — latest, week-ago, and 2025-01-01 (millions)")
+st.subheader("Raw H.4.1 values — latest, week-ago, 2026-01-01, and 52 weeks ago (millions)")
 st.dataframe(df_raw.reset_index(drop=True), use_container_width=True)
 
 
@@ -581,10 +593,11 @@ with st.expander("🔎 Click to expand methodology details", expanded=False):
 **What this page shows**
 - 🧭 Compares **the latest Wednesday** H.4.1 snapshot to:
   - ⏱️ **Previous Wednesday** → *Weekly* change  
-  - 📅 **Fixed baseline** → *Yearly* change vs **2025-01-01**
+  - 📅 **Fixed baseline** → charts and component tables vs **2026-01-01**
+  - 📅 **52 weeks ago** → rolling Annual Net Impact
 - 🧰 Two rows of charts :
   - **WEEKLY:** Assets (Δ level) • Liabilities (Δ reserve impact) — *top-6 by |weekly|*  
-  - **YEARLY:** same metrics vs **2025-01-01**
+  - **YEARLY:** same metrics vs **2026-01-01**
 
 **Data source**
 - 📡 Federal Reserve **H.4.1 Statistical Release** via FRED *release/tables* API  
@@ -599,7 +612,7 @@ with st.expander("🔎 Click to expand methodology details", expanded=False):
 
 **How changes are computed (by line item)**
 - **Assets:**  
-  `weekly = latest − week_ago` • `annual = latest − baseline(2025-01-01)`
+  `weekly = latest − week_ago` • `annual = latest − baseline(2026-01-01)`
 - **Liabilities:**  
   `weekly_change = latest − week_ago` • `annual_change = latest − baseline`  
   Reserve-impact convention:  
@@ -610,7 +623,7 @@ with st.expander("🔎 Click to expand methodology details", expanded=False):
 - 🧮 Net weekly/annual numbers are taken **directly** from the H.4.1 line  
   **“Reserve balances with Federal Reserve Banks.”**  
   `NET_weekly = RB(latest) − RB(week_ago)`  
-  `NET_annual = RB(latest) − RB(2025-01-01)`  
+  `NET_annual = RB(latest) − RB(52 weeks ago)`  
   👉 This ensures the headline matches the official H.4.1 total even if individual components are filtered.
 
 
@@ -639,7 +652,7 @@ while the **headline “Net Reserve Change”** still matches the official H.4.1
 
 **Caveats**
 - Minor differences can appear between component sums and the headline due to filters, rounding, or excluded small lines.  
-  The **Smart** card always reflects the official **Reserve balances** change.
+  The **Smart** card reflects the official **Reserve balances** change when available; otherwise component sums are estimates.
         """
     )
 
