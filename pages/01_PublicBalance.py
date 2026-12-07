@@ -357,6 +357,11 @@ if df_all.empty:
     st.stop()
 
 latest_date = df_all["record_date"].max()
+
+# U.S. fiscal year is named after the calendar year in which it ends.
+fiscal_year = latest_date.year + int(latest_date.month >= 10)
+fy_start = date(fiscal_year - 1, 10, 1)
+fy_end = date(fiscal_year, 9, 30)
 df_latest = day_slice(df_all, latest_date)
 latest = compute_components_for_day(df_latest)
 
@@ -472,7 +477,8 @@ with right:
 
 # ----------------------- FYTD Analysis (fiscal year, as of latest day) ----------------------
 st.markdown("---")
-st.subheader(f"Fiscal Year-to-Date (FYTD) — as of {latest_date.strftime('%Y-%m-%d')}")
+st.subheader(f"Fiscal Year-to-Date (FY{fiscal_year}) — as of {latest_date:%Y-%m-%d}")
+st.caption(f"Fiscal year: {fy_start:%B %d, %Y} – {fy_end:%B %d, %Y} | FYTD through {latest_date:%B %d, %Y}")
 
 # Tek gün datasından FYTD kolonlarını kullanarak 4 kalemi çıkart
 # Taxes = Total Deposits - Public Debt Cash Issues (IIIB)
@@ -524,7 +530,7 @@ st.markdown("**YTD Debt Operations**")
 debt_chart = debt_bar_chart(
     bn(ytd_newdebt_m),
     bn(ytd_redemp_m),
-    title=f"FYTD New Debt vs Redemptions (since Oct 1)"
+    title=f"FY{fiscal_year} New Debt vs Redemptions (since {fy_start:%b %d, %Y})"
 )
 st.altair_chart(debt_chart, use_container_width=True, theme=None)
 
@@ -599,7 +605,8 @@ with st.expander("🔎 Click to expand methodology details", expanded=False):
 ---
 
 ## 🗓️ FYTD (Fiscal Year-to-Date) Logic — starting Oct 1
-- ⛳ Fiscal year begins **October 1**.  
+- ⛳ Fiscal year begins **October 1** and ends **September 30**; it is named after the calendar year in which it ends.
+- The fiscal year label and date range are derived automatically from the latest DTS statement date, not the server clock.  
 - 🧮 FYTD values are **taken directly** from `transaction_fytd_amt` — no manual summation.  
 - 🔢 Formulas (in millions USD):
   - `YTD New Debt = FYTD(Public Debt Cash Issues)`
