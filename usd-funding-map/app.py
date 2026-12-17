@@ -287,7 +287,7 @@ def draw_map(selected):
             svg.append(f'<polyline points="{points}" fill="none" stroke="{color}" stroke-width="2.5" stroke-linejoin="round" opacity="{opacity}" marker-end="url(#a{i})"{start}/>')
     for key,(x,y,w,h,title,group) in NODES.items():
         lit = key in active_nodes
-        muted = selected in ("Fed Funds Market", "Repo Market") and not lit
+        muted = selected in ("Fed Funds Market", "Repo Market", "Reserve balances") and not lit
         if muted:
             svg.append('<g opacity="0.30" filter="url(#muted)">')
         ink = "#243c37" if lit else "#52645e"
@@ -345,6 +345,7 @@ with st.expander("Reading the map"):
     st.write("The map illustrates selected channels and eligible counterparties. It does not establish that a transfer occurred. The same institution may participate in several markets.")
     st.markdown("[NY Fed repo and reverse repo operations](https://www.newyorkfed.org/markets/domestic-market-operations/monetary-policy-implementation/repo-reverse-repo-agreements)")
     st.markdown("Design reference · [New York Fed, Mapping U.S. Dollar Funding Flows](https://www.newyorkfed.org/research/blog/2019_LSE_Markets_Interactive_afonso). This is an independent schematic.")
+
 
 
 
