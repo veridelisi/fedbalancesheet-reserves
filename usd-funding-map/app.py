@@ -39,169 +39,244 @@ st.markdown("""<style>
 section[data-testid="stSidebar"][aria-expanded="true"] {display:none;}
 </style>""", unsafe_allow_html=True)
 
-# Positions are in SVG coordinates. Each node has a title and optional subtitle.
-NODES = {
-    "assets": (48, 135, 202, 62, "Securities & loans", "Fed assets"),
-    "reserves": (48, 245, 202, 62, "Reserve balances", "Fed liabilities"),
-    "rrp": (48, 355, 202, 62, "ON RRP facility", "Fed liabilities"),
-    "foreign": (48, 465, 202, 62, "Foreign repo pool", "Fed liabilities"),
-    "tga": (48, 575, 202, 62, "Treasury account", "TGA · Fed liabilities"),
-    "banks": (405, 135, 160, 62, "U.S. banks", "Depository institutions"),
-    "dealers": (650, 135, 160, 62, "Dealers", "Securities markets"),
-    "mmf": (405, 275, 160, 62, "Money funds", "Cash investors"),
-    "gse": (650, 275, 160, 62, "GSEs / FHLBs", "Housing finance"),
-    "treasury": (650, 415, 160, 62, "U.S. Treasury", "Fiscal authority"),
-    "corp": (405, 555, 160, 62, "Corporates", "Issuers"),
-    "investors": (650, 555, 160, 62, "Other investors", "Onshore investors"),
-    "official": (900, 135, 170, 62, "Foreign official", "Central banks / agencies"),
-    "fbanks": (900, 305, 170, 62, "Foreign banks", "Offshore banking"),
-    "finvestors": (900, 475, 170, 62, "Offshore investors", "Dollar cash holders"),
-}
 
-# Each route follows cash unless its description explicitly specifies securities,
-# account placement or a two-way exchange. These are conceptual links.
+# Institutions and balance-sheet items are schematic, without amounts.
+NODES = {}
+def node(key, x, y, title, group, width=180):
+    NODES[key] = (x, y, width, 60, title, group)
+
+for key, y, title in [
+    ("ust_sec",130,"Treasury securities"), ("agency_sec",220,"Agency debt / MBS"),
+    ("credit",310,"Primary credit"), ("fx_assets",400,"Central bank swaps"),
+    ("foreign_assets",490,"Foreign reserves"), ("other_assets",570,"Other assets"),
+    ("reserves",650,"Reserve balances"), ("notes",730,"Federal Reserve notes"),
+    ("rrp",810,"Reverse repo"), ("foreign_repo",890,"Foreign repo pool"),
+    ("tga",970,"Treasury account"), ("other_dep",1050,"Other deposits")]:
+    node(key,60,y,title,"Federal Reserve",200)
+
+for key,x,y,title,group in [
+    ("usbank",350,130,"U.S. banks","Banks and dealers"),
+    ("usbranch",570,130,"U.S. foreign-bank branches","Banks and dealers"),
+    ("dealer",790,130,"Securities dealers","Banks and dealers"),
+    ("retail",350,320,"Retail investors","Onshore investors"),
+    ("govmmf",570,320,"Government MMFs","Onshore investors"),
+    ("primemmf",790,320,"Prime MMFs","Onshore investors"),
+    ("lender",350,470,"Securities lenders","Onshore investors"),
+    ("corp",570,470,"U.S. corporates","Onshore investors"),
+    ("hedge",790,470,"Hedge funds / managers","Onshore investors"),
+    ("usofficial",350,620,"Official investors","Onshore investors"),
+    ("otherinv",570,620,"Other money managers","Onshore investors"),
+    ("dfmu",790,620,"Financial market utilities","Onshore investors"),
+    ("fhlb",350,920,"Federal Home Loan Banks","U.S. government entities"),
+    ("gse",570,920,"Fannie / Freddie / GSEs","U.S. government entities"),
+    ("treasury",790,920,"U.S. Treasury","U.S. government entities"),
+    ("fcb",1070,130,"Foreign central banks","Offshore entities"),
+    ("swf",1290,130,"Sovereign wealth funds","Offshore entities"),
+    ("supra",1070,280,"Supranationals","Offshore entities"),
+    ("insurer",1290,280,"Insurers / managers","Offshore entities"),
+    ("fbank",1070,490,"Foreign banks / branches","Offshore entities"),
+    ("fcorp",1290,490,"Foreign corporates","Offshore entities"),
+    ("offmmf",1070,700,"Offshore MMFs","Offshore entities"),
+    ("finv",1290,700,"Other offshore investors","Offshore entities"),
+]:
+    node(key,x,y,title,group)
+
+# Links represent examples of channels, not exhaustive counterparty lists.
+# Each pair follows the cash leg unless the description says otherwise.
 TRANSACTIONS = {
-    "Reserve account deposits": {
-        "color": "#b83e44", "nodes": ("banks", "reserves"),
-        "routes": [[(405,166),(350,166),(350,276),(250,276)]],
-        "description": "Depository institutions hold reserve balances in accounts at the Federal Reserve."
-    },
-    "Overnight reverse repo": {
-        "color": "#087f9c", "nodes": ("mmf", "rrp"),
-        "routes": [[(405,306),(325,306),(325,386),(250,386)]],
-        "description": "Eligible money funds and other counterparties place cash with the Fed through overnight reverse repo."
-    },
-    "Foreign repo pool": {
-        "color": "#8051a2", "nodes": ("official", "foreign"),
-        "routes": [[(900,166),(875,166),(875,675),(290,675),(290,496),(250,496)]],
-        "description": "Foreign official and international accounts can invest cash in the Fed's overnight reverse repo pool."
-    },
-    "Treasury cash account": {
-        "color": "#b46a18", "nodes": ("treasury", "tga"),
-        "routes": [[(700,477),(700,520),(300,520),(300,606),(250,606)]],
-        "description": "The Treasury maintains its operating cash account at the Fed. Receipts, payments and debt operations affect this balance."
-    },
-    "Fed securities purchases": {
-        "color": "#a13e8d", "nodes": ("dealers", "assets"),
-        "routes": [[(730,135),(730,105),(270,105),(270,166),(250,166)]],
-        "description": "The arrow shows the securities leg from market counterparties to the Fed. The cash leg runs in the opposite direction."
-    },
-    "Central bank credit": {
-        "color": "#3369a5", "nodes": ("assets", "banks"),
-        "routes": [[(250,182),(280,182),(280,119),(390,119),(390,155),(405,155)]],
-        "description": "The Fed can provide collateralized credit to eligible depository institutions through the discount window."
-    },
-    "Fed funds lending": {
-        "color": "#398a45", "nodes": ("gse", "banks"),
-        "routes": [[(650,300),(610,300),(610,180),(565,180)]],
-        "description": "Eligible lenders, including Federal Home Loan Banks, lend overnight funds to banks in the federal funds market."
-    },
-    "U.S. dollar repo": {
-        "color": "#17475d", "nodes": ("mmf", "dealers"),
-        "routes": [[(565,320),(590,320),(590,217),(630,217),(630,186),(650,186)]],
-        "description": "Cash investors provide secured funding to dealers through repo. The securities collateral travels in the opposite direction."
-    },
-    "Commercial paper": {
-        "color": "#b77523", "nodes": ("mmf", "corp"),
-        "routes": [[(485,337),(485,555)]],
-        "description": "Money market funds may provide short-term funding to corporate issuers by purchasing commercial paper."
-    },
-    "Bank deposits": {
-        "color": "#397db0", "nodes": ("investors", "banks"),
-        "routes": [[(810,586),(825,586),(825,225),(385,225),(385,150),(405,150)]],
-        "description": "Onshore investors can place dollar deposits with banks, including overnight and time deposits."
-    },
-    "Eurodollar lending": {
-        "color": "#b84d75", "nodes": ("finvestors", "fbanks"),
-        "routes": [[(985,475),(985,367)]],
-        "description": "Dollar deposits and other unsecured dollar funding can be placed with banks outside the United States."
-    },
-    "Foreign exchange swaps": {
-        "color": "#545fa6", "nodes": ("fbanks", "banks"), "both": True,
-        "routes": [[(900,336),(855,336),(855,240),(580,240),(580,190),(565,190)]],
-        "description": "An FX swap exchanges currencies now and reverses the exchange at an agreed future date. The arrows indicate a two-way exchange."
-    },
-    "Treasury securities": {
-        "color": "#8a6940", "nodes": ("treasury", "investors"),
-        "routes": [[(760,477),(760,555)]],
-        "description": "The arrow shows Treasury securities delivered to investors. Payment moves in the opposite direction."
-    },
+    "Reserve account deposits": ("#b54c50", [("usbank","reserves"),("usbranch","reserves")],
+        "Eligible depository institutions hold balances at the Fed."),
+    "U.S. dollar repo": ("#087f9c", [("govmmf","dealer"),("primemmf","dealer"),("lender","dealer"),("dealer","hedge")],
+        "Cash is lent against securities collateral. Arrows follow cash; collateral moves in the opposite direction."),
+    "Fed funds lending": ("#36814e", [("fhlb","usbank"),("fhlb","usbranch")],
+        "Federal Home Loan Banks and other eligible lenders can lend overnight to banks."),
+    "Overnight reverse repo": ("#178ca6", [("govmmf","rrp"),("dealer","rrp")],
+        "Eligible counterparties place cash at the Fed against securities through the ON RRP facility."),
+    "Foreign repo pool": ("#8552a1", [("fcb","foreign_repo"),("supra","foreign_repo")],
+        "Eligible foreign official institutions can invest cash through the Fed's foreign repo pool."),
+    "Treasury cash account": ("#b57528", [("treasury","tga")],
+        "The Treasury holds its operating cash account at the Federal Reserve."),
+    "Fed securities purchases": ("#a3458a", [("dealer","ust_sec"),("dealer","agency_sec")],
+        "Arrows show securities delivered to the Fed. Payment moves in the opposite direction."),
+    "Discount window": ("#376da4", [("credit","usbank"),("credit","usbranch")],
+        "The Fed provides collateralized credit to eligible depository institutions."),
+    "Central bank dollar swaps": ("#545fa6", [("fx_assets","fcb")],
+        "Central bank liquidity swaps exchange currencies with an agreement to reverse the exchange."),
+    "Commercial paper": ("#b57528", [("primemmf","corp"),("offmmf","fbank"),("primemmf","fbank")],
+        "Investors can fund issuers by purchasing short-term commercial paper."),
+    "U.S. dollar deposits": ("#397db0", [("retail","usbank"),("otherinv","usbank"),("fcb","usbank")],
+        "Depositors place dollar funds with U.S. banks. The map illustrates selected channels."),
+    "Eurodollar deposits": ("#b84d75", [("offmmf","fbank"),("fcorp","fbank"),("finv","fbank")],
+        "Dollar deposits at banks outside the United States are often called Eurodollar deposits."),
+    "Foreign exchange swaps": ("#545fa6", [("usbank","fbank"),("usbranch","fbank")],
+        "An FX swap exchanges currencies and reverses the exchange later. Double arrows indicate an exchange."),
+    "Securities lending": ("#46865b", [("dealer","lender"),("hedge","lender")],
+        "Arrows show cash collateral paid to securities lenders. Securities move in the opposite direction."),
+    "FHLB advances": ("#467d74", [("fhlb","usbank"),("fhlb","usbranch")],
+        "Federal Home Loan Banks provide collateralized advances to eligible members."),
+    "Treasury securities": ("#8a6940", [("treasury","govmmf"),("treasury","fcb")],
+        "Arrows show delivery of Treasury securities. Payment flows in the opposite direction."),
+    "Agency MBS": ("#99649b", [("gse","dealer"),("dealer","otherinv")],
+        "Arrows show selected deliveries of agency mortgage-backed securities."),
+    "Other Fed deposits": ("#b54c50", [("fhlb","other_dep"),("dfmu","other_dep")],
+        "Certain institutions, including FHLBs, hold deposits classified among other Fed liabilities."),
 }
 
-def arrowhead(a, b, color):
-    dx, dy = b[0] - a[0], b[1] - a[1]
-    length = hypot(dx, dy)
-    if not length:
-        return ""
-    ux, uy = dx / length, dy / length
-    base_x, base_y = b[0] - 10 * ux, b[1] - 10 * uy
-    points = f"{b[0]},{b[1]} {base_x-4.5*uy:.1f},{base_y+4.5*ux:.1f} {base_x+4.5*uy:.1f},{base_y-4.5*ux:.1f}"
-    return f'<polygon points="{points}" fill="{color}"/>'
+from functools import lru_cache
+from heapq import heappush, heappop
 
+# Orthogonal routing keeps connection lines outside institution boxes.
+PANELS = [
+    (20, 300, "FEDERAL RESERVE", "Balance sheet"),
+    (330, 690, "ONSHORE ENTITIES", "U.S. dollar funding market"),
+    (1030, 470, "OFFSHORE ENTITIES", "International dollar markets"),
+]
+HEADINGS = [(345, 252, 650, 30, "ONSHORE INVESTORS"),
+            (345, 850, 650, 30, "U.S. GOVERNMENT ENTITIES"),
+            (345, 1010, 650, 30, "BANKS AND DEALERS")]
+
+def ports(key):
+    x,y,w,h,_,_ = NODES[key]
+    return [((x-20,y+h//2),(x,y+h//2)),
+            ((x+w+20,y+h//2),(x+w,y+h//2)),
+            ((x+w//2,y-20),(x+w//2,y)),
+            ((x+w//2,y+h+20),(x+w//2,y+h))]
+
+def blocked(x,y):
+    if not (20 <= x <= 1500 and 100 <= y <= 1120):
+        return True
+    for nx,ny,w,h,_,_ in NODES.values():
+        if nx-10 <= x <= nx+w+10 and ny-10 <= y <= ny+h+10:
+            return True
+    return any(nx-5 <= x <= nx+w+5 and ny-5 <= y <= ny+h+5
+               for nx,ny,w,h,_ in HEADINGS)
+
+@lru_cache(maxsize=256)
+def route_between(source, target):
+    starts, ends = ports(source), ports(target)
+    goals = {outer: inner for outer, inner in ends if not blocked(*outer)}
+    heap, best, parent = [], {}, {}
+    def heuristic(x,y):
+        return min(abs(x-gx)+abs(y-gy) for gx,gy in goals)
+    for outer, inner in starts:
+        if blocked(*outer):
+            continue
+        state = (*outer, 0)
+        best[state] = 0
+        parent[state] = inner
+        heappush(heap, (heuristic(*outer), 0, state))
+    while heap:
+        _, cost, state = heappop(heap)
+        if cost != best[state]:
+            continue
+        x,y,d = state
+        if (x,y) in goals:
+            path = [goals[(x,y)]]
+            while len(state) == 3:
+                path.append(state[:2])
+                state = parent[state]
+            path.append(state)
+            path.reverse()
+            # Remove intermediate points on straight segments.
+            simple = []
+            for point in path:
+                while len(simple) >= 2 and (
+                    simple[-2][0] == simple[-1][0] == point[0] or
+                    simple[-2][1] == simple[-1][1] == point[1]):
+                    simple.pop()
+                simple.append(point)
+            return tuple(simple)
+        for dx,dy,nd in ((10,0,1),(-10,0,1),(0,10,2),(0,-10,2)):
+            xx,yy = x+dx,y+dy
+            if blocked(xx,yy):
+                continue
+            nc = cost+10+(20 if d and d != nd else 0)
+            nxt = (xx,yy,nd)
+            if nc < best.get(nxt, float("inf")):
+                best[nxt], parent[nxt] = nc, state
+                heappush(heap,(nc+heuristic(xx,yy),nc,nxt))
+    return ()
+
+@lru_cache(maxsize=24)
 def draw_map(selected):
     active = TRANSACTIONS if selected == "All relationships" else {selected: TRANSACTIONS[selected]}
-    active_nodes = {node for item in active.values() for node in item["nodes"]}
-    svg = ['<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="715" viewBox="0 0 1120 715" role="img" aria-label="Dollar funding relationship map" style="font-family:Arial,sans-serif">']
-    panels = [
-        (12, 270, "FEDERAL RESERVE", "Balance sheet"),
-        (310, 530, "ONSHORE ENTITIES", "U.S. dollar funding market"),
-        (890, 218, "OFFSHORE ENTITIES", "International market"),
-    ]
-    for x, w, title, sub in panels:
-        svg.append(f'<rect x="{x}" y="16" width="{w}" height="677" rx="5" fill="#f3f5f4" stroke="#d2d9d6"/>')
-        svg.append(f'<rect x="{x}" y="16" width="{w}" height="38" rx="4" fill="#344b52"/>')
-        svg.append(f'<text x="{x+w/2}" y="40" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">{title}</text>')
-        svg.append(f'<text x="{x+w/2}" y="77" text-anchor="middle" font-size="13" fill="#526665">{sub}</text>')
-    for name, item in active.items():
-        color = item["color"]
-        for route in item["routes"]:
+    active_nodes = {n for _, pairs, _ in active.values() for pair in pairs for n in pair}
+    svg = ['<svg xmlns="http://www.w3.org/2000/svg" width="1520" height="1150" viewBox="0 0 1520 1150" style="font-family:Arial,sans-serif">',
+           '<rect width="1520" height="1150" fill="#fff"/>', '<defs>']
+    for i,(name,(color,_,_)) in enumerate(active.items()):
+        svg.append(f'<marker id="a{i}" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="strokeWidth"><path d="M0 0 L7 3.5 L0 7 Z" fill="{color}"/></marker>')
+    svg.append('</defs>')
+    for x,w,title,sub in PANELS:
+        svg.append(f'<rect x="{x}" y="15" width="{w}" height="1120" rx="7" fill="#f1f4f3" stroke="#d3dcda"/>')
+        svg.append(f'<rect x="{x}" y="15" width="{w}" height="47" rx="6" fill="#344b52"/>')
+        svg.append(f'<text x="{x+w/2}" y="45" text-anchor="middle" font-size="19" font-weight="700" fill="white">{title}</text>')
+        svg.append(f'<text x="{x+w/2}" y="86" text-anchor="middle" font-size="15" fill="#526665">{sub}</text>')
+    for y, label in ((115, "ASSETS"), (643, "LIABILITIES")):
+        svg.append(f'<text x="36" y="{y}" font-size="11" font-weight="700" fill="#526665">{label}</text>')
+    for x,y,w,h,title in HEADINGS:
+        svg.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="4" fill="#e1e8e6"/>')
+        svg.append(f'<text x="{x+w/2}" y="{y+20}" text-anchor="middle" font-size="14" font-weight="700" fill="#526665">{title}</text>')
+    overview = selected == "All relationships"
+    for i,(name,(color,pairs,_)) in enumerate(active.items()):
+        for source,target in pairs:
+            route = route_between(source,target)
+            if not route:
+                continue
             points = " ".join(f"{x},{y}" for x,y in route)
-            svg.append(f'<polyline points="{points}" fill="none" stroke="{color}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>')
-            svg.append(arrowhead(route[-2], route[-1], color))
-            if item.get("both"):
-                svg.append(arrowhead(route[1], route[0], color))
-    for key, (x,y,w,h,title,sub) in NODES.items():
+            start = f' marker-start="url(#a{i})"' if name in ("Foreign exchange swaps", "Central bank dollar swaps") else ""
+            opacity = ".52" if overview else "1"
+            svg.append(f'<polyline points="{points}" fill="none" stroke="{color}" stroke-width="2.1" stroke-linejoin="round" opacity="{opacity}" marker-end="url(#a{i})"{start}/>')
+    for key,(x,y,w,h,title,group) in NODES.items():
         lit = key in active_nodes
-        fill = "#ffffff" if lit else "#f7f8f7"
-        stroke = "#718783" if lit else "#d2d9d6"
-        ink = "#203632" if lit else "#697773"
-        svg.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="9" fill="{fill}" stroke="{stroke}" stroke-width="1.3"/>')
-        svg.append(f'<text x="{x+w/2}" y="{y+25}" text-anchor="middle" font-size="15" font-weight="700" fill="{ink}">{escape(title)}</text>')
-        svg.append(f'<text x="{x+w/2}" y="{y+45}" text-anchor="middle" font-size="11.5" fill="#526665">{escape(sub)}</text>')
+        fill = "#ffffff" if lit else "#f6f8f7"
+        stroke = "#607e77" if lit else "#ccd6d2"
+        ink = "#203632" if lit else "#62716c"
+        svg.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="12" fill="{fill}" stroke="{stroke}" stroke-width="1.4"/>')
+        # Long institution names wrap to two lines.
+        words, lines, line = title.split(), [], ""
+        for word in words:
+            if line and len(line)+len(word)+1 > 22:
+                lines.append(line)
+                line = word
+            else:
+                line = (line+" "+word).strip()
+        if line:
+            lines.append(line)
+        for j,t in enumerate(lines):
+            ty = y+30 + (j-(len(lines)-1)/2)*19 + 5
+            svg.append(f'<text x="{x+w/2}" y="{ty}" text-anchor="middle" font-size="16" font-weight="600" fill="{ink}">{escape(t)}</text>')
     svg.append('</svg>')
     return "".join(svg)
 
 st.markdown("""
 <style>
-[data-testid="stMainBlockContainer"] {max-width: 1500px; padding-top:2rem;}
+[data-testid="stMainBlockContainer"] {max-width: none; padding-top: 2rem;}
 .map-intro {border-bottom:1px solid #9caaa6;padding-bottom:14px;margin-bottom:18px;}
 .map-intro h1 {font-family:Georgia,serif;font-weight:500;font-size:clamp(2rem,4vw,3.3rem);line-height:1.12;margin:5px 0 12px;}
 .map-kicker {font-size:.73rem;letter-spacing:.15em;text-transform:uppercase;color:#54867a;font-weight:700;}
 .map-intro p {max-width:900px;line-height:1.55;margin:0;}
 .map-detail {border-left:3px solid #54867a;padding:10px 14px;margin:8px 0 16px;background:rgba(84,134,122,.09);border-radius:3px;}
 </style>
-""", unsafe_allow_html=True)
-
-st.markdown("""
 <div class="map-intro">
-  <div class="map-kicker">Veridelisi · Money markets</div>
-  <h1>Mapping U.S. Dollar Funding</h1>
-  <p>Explore the relationships between the Federal Reserve, onshore institutions and offshore dollar markets. Select a transaction type to isolate its connections.</p>
+<div class="map-kicker">Veridelisi · Money markets</div>
+<h1>Mapping U.S. Dollar Funding</h1>
+<p>Explore the Federal Reserve, onshore institutions and offshore dollar markets. Choose a transaction to highlight its connections.</p>
 </div>
 """, unsafe_allow_html=True)
 
 selected = st.selectbox("Transaction type", ["All relationships", *TRANSACTIONS])
 if selected == "All relationships":
-    detail = "All conceptual connections are shown. Select a transaction type above to isolate its route."
+    detail = "Overview of selected funding channels. Choose a transaction to focus on its routes."
 else:
-    detail = TRANSACTIONS[selected]["description"]
+    detail = TRANSACTIONS[selected][2]
 st.markdown(f'<div class="map-detail"><strong>{escape(selected)}</strong><br>{escape(detail)}</div>', unsafe_allow_html=True)
-st.image(draw_map(selected), use_column_width=True)
-st.caption("Arrows show conceptual relationships. Direction follows cash where applicable. Securities deliveries, account placements and two-way exchanges are explained in the selected transaction.")
+with st.spinner("Rendering relationship map…"):
+    st.image(draw_map(selected), use_column_width=True)
+st.caption("Illustrative relationships without amounts. Arrows follow cash unless the transaction description specifies securities or an exchange.")
 with st.expander("Transaction legend"):
-    for name, item in TRANSACTIONS.items():
-        st.markdown(f'<div style="font-size:.85rem;line-height:1.7"><span style="color:{item["color"]};font-weight:800">●</span> {escape(name)}</div>', unsafe_allow_html=True)
+    for name,(color,_,_) in TRANSACTIONS.items():
+        st.markdown(f'<div style="font-size:.85rem;line-height:1.7"><span style="color:{color};font-weight:800">●</span> {escape(name)}</div>', unsafe_allow_html=True)
 with st.expander("Reading the map"):
-    st.write("The map groups institutions by their role in dollar funding markets. It illustrates selected channels and does not measure transaction volumes or establish that a particular transfer occurred.")
-    st.write("GSE means government-sponsored enterprise. FHLB means Federal Home Loan Bank. ON RRP means overnight reverse repurchase agreement. TGA means Treasury General Account.")
+    st.write("MMF means money market fund. GSE means government-sponsored enterprise. FHLB means Federal Home Loan Bank. MBS means mortgage-backed securities. TGA means Treasury General Account.")
+    st.write("The map illustrates selected channels and eligible counterparties. It does not establish that a transfer occurred. The same institution may participate in several markets.")
     st.markdown("Design reference · [New York Fed, Mapping U.S. Dollar Funding Flows](https://www.newyorkfed.org/research/blog/2019_LSE_Markets_Interactive_afonso). This is an independent schematic.")
