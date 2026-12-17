@@ -11,14 +11,18 @@ from funding_data import (
     REGISTRY, EPISODES, market_today, fetch_series, snapshot, spread_series,
 )
 
-st.set_page_config(page_title="USD Funding Map", page_icon="◈", layout="wide",
+st.set_page_config(page_title="USD Funding Map", page_icon="💵", layout="wide",
                    initial_sidebar_state="collapsed")
 
 st.html("""
 <style>
 :root { --bg:#111414; --panel:#191d1d; --line:#353d3b; --muted:#a3afab;
         --ink:#e8eee9; --green:#77d8aa; --red:#fa7975; --amber:#e7bb70; }
-.stApp { background:var(--bg); color:var(--ink); }
+.stApp, [data-testid="stAppViewContainer"] { background:var(--bg); color:var(--ink); }
+[data-testid="stWidgetLabel"], [data-testid="stCaptionContainer"], [data-testid="stMarkdownContainer"] {color:var(--ink);}
+[data-testid="stCaptionContainer"] {color:var(--muted);}
+[data-baseweb="select"] > div, [data-baseweb="input"] > div {background-color:var(--panel);color:var(--ink);}
+[data-baseweb="select"] span, [data-baseweb="input"] input {color:var(--ink);}
 [data-testid="stHeader"] { background:rgba(17,20,20,.88); }
 [data-testid="stMainBlockContainer"] { max-width:1600px; padding:2.3rem 3.2rem 3rem; }
 h1,h2,h3,.mono,.eyebrow,.section-tag,.node-value,.tag,.delta,.rate-value {
@@ -225,7 +229,7 @@ if chart_keys:
                           height=340, margin=dict(l=12, r=12, t=18, b=12),
                           xaxis=dict(showgrid=False), yaxis=dict(title=cfg.unit, gridcolor="#303735"),
                           hovermode="x unified")
-        st.plotly_chart(fig, width="stretch")
+        st.plotly_chart(fig, use_container_width=True)
     sn = snaps[chosen]
     z = f"{sn['z']:+.1f}" if sn["z"] is not None else "n/a"
     st.caption(f"{cfg.description}  |  Latest change z-score: {z}  |  Reference: up to "
@@ -233,7 +237,7 @@ if chart_keys:
     with st.expander("View observations"):
         table = snaps[chosen]["hist"].tail(250).rename(cfg.label).to_frame()
         table.index.name = "Observation date"
-        st.dataframe(table.sort_index(ascending=False), width="stretch")
+        st.dataframe(table.sort_index(ascending=False), use_container_width=True)
         st.download_button("Download CSV", table.to_csv().encode(), file_name=f"{cfg.fred}.csv", mime="text/csv")
 
 st.html("""<div class="footer">SOURCE / FRED · Federal Reserve Bank of St. Louis<br>
