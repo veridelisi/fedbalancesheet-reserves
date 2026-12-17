@@ -43,16 +43,20 @@ section[data-testid="stSidebar"][aria-expanded="true"] {display:none;}
 # Institutions and balance-sheet items are schematic, without amounts.
 NODES = {}
 def node(key, x, y, title, group, width=180):
-    NODES[key] = (x, y, width, 60, title, group)
+    NODES[key] = (x if group == "Federal Reserve" else x + 140, y, width, 60, title, group)
 
+# The Fed balance sheet is split into assets and liabilities.
 for key, y, title in [
-    ("ust_sec",130,"Treasury securities"), ("agency_sec",220,"Agency debt / MBS"),
-    ("credit",310,"Primary credit"), ("fx_assets",400,"Central bank swaps"),
-    ("foreign_assets",490,"Foreign reserves"), ("other_assets",570,"Other assets"),
-    ("reserves",650,"Reserve balances"), ("notes",730,"Federal Reserve notes"),
-    ("rrp",810,"Reverse repo"), ("foreign_repo",890,"Foreign repo pool"),
-    ("tga",970,"Treasury account"), ("other_dep",1050,"Other deposits")]:
-    node(key,60,y,title,"Federal Reserve",200)
+    ("ust_sec",150,"Treasury securities"), ("agency_sec",290,"Agency debt / MBS"),
+    ("credit",430,"Primary credit"), ("repo_assets",570,"Repurchase agreements"),
+    ("fx_assets",710,"Central bank swaps"), ("foreign_assets",850,"Foreign reserves"),
+    ("other_assets",990,"Other assets")]:
+    node(key,40,y,title,"Federal Reserve",160)
+for key, y, title in [
+    ("reserves",150,"Reserve balances"), ("notes",310,"Federal Reserve notes"),
+    ("rrp",470,"Reverse repurchase agreements"), ("foreign_repo",630,"Foreign repo pool"),
+    ("tga",790,"Treasury account"), ("other_dep",950,"Other deposits")]:
+    node(key,240,y,title,"Federal Reserve",160)
 
 for key,x,y,title,group in [
     ("usbank",350,130,"U.S. banks","Banks and dealers"),
@@ -86,8 +90,12 @@ for key,x,y,title,group in [
 TRANSACTIONS = {
     "Reserve account deposits": ("#b54c50", [("usbank","reserves"),("usbranch","reserves")],
         "Eligible depository institutions hold balances at the Fed."),
-    "U.S. dollar repo": ("#087f9c", [("govmmf","dealer"),("primemmf","dealer"),("lender","dealer"),("dealer","hedge")],
-        "Cash is lent against securities collateral. Arrows follow cash; collateral moves in the opposite direction."),
+    "U.S. dollar repo": ("#087f9c", [
+        ("govmmf","dealer"),("primemmf","dealer"),("lender","dealer"),
+        ("usbank","dealer"),("usbranch","dealer"),("dealer","hedge"),
+        ("repo_assets","dealer"),("repo_assets","usbank"),("repo_assets","usbranch"),
+        ("govmmf","rrp"),("dealer","rrp")],
+        "Arrows follow cash at the opening of a repo. Money funds and other lenders can fund dealers, which can finance hedge funds. Banks and dealers may borrow or lend. Fed repo operations lend cash to eligible counterparties and appear on the asset side. In ON RRP, eligible cash investors lend to the Fed and the obligation appears on the liability side. Collateral moves in the opposite direction."),
     "Fed funds lending": ("#36814e", [("fhlb","usbank"),("fhlb","usbranch")],
         "Federal Home Loan Banks and other eligible lenders can lend overnight to banks."),
     "Overnight reverse repo": ("#178ca6", [("govmmf","rrp"),("dealer","rrp")],
@@ -127,13 +135,13 @@ from heapq import heappush, heappop
 
 # Orthogonal routing keeps connection lines outside institution boxes.
 PANELS = [
-    (20, 300, "FEDERAL RESERVE", "Balance sheet"),
-    (330, 690, "ONSHORE ENTITIES", "U.S. dollar funding market"),
-    (1030, 470, "OFFSHORE ENTITIES", "International dollar markets"),
+    (20, 420, "FEDERAL RESERVE", "Balance sheet"),
+    (470, 690, "ONSHORE ENTITIES", "U.S. dollar funding market"),
+    (1170, 470, "OFFSHORE ENTITIES", "International dollar markets"),
 ]
-HEADINGS = [(345, 252, 650, 30, "ONSHORE INVESTORS"),
-            (345, 850, 650, 30, "U.S. GOVERNMENT ENTITIES"),
-            (345, 1010, 650, 30, "BANKS AND DEALERS")]
+HEADINGS = [(485, 252, 650, 30, "ONSHORE INVESTORS"),
+            (485, 850, 650, 30, "U.S. GOVERNMENT ENTITIES"),
+            (485, 100, 650, 25, "BANKS AND DEALERS")]
 
 def ports(key):
     x,y,w,h,_,_ = NODES[key]
@@ -143,7 +151,9 @@ def ports(key):
             ((x+w//2,y+h+20),(x+w//2,y+h))]
 
 def blocked(x,y):
-    if not (20 <= x <= 1500 and 100 <= y <= 1120):
+    if not (20 <= x <= 1640 and 100 <= y <= 1120):
+        return True
+    if 100 <= y <= 135 and (30 <= x <= 210 or 230 <= x <= 410):
         return True
     for nx,ny,w,h,_,_ in NODES.values():
         if nx-10 <= x <= nx+w+10 and ny-10 <= y <= ny+h+10:
@@ -201,18 +211,19 @@ def route_between(source, target):
 def draw_map(selected):
     active = TRANSACTIONS if selected == "All relationships" else {selected: TRANSACTIONS[selected]}
     active_nodes = {n for _, pairs, _ in active.values() for pair in pairs for n in pair}
-    svg = ['<svg xmlns="http://www.w3.org/2000/svg" width="1520" height="1150" viewBox="0 0 1520 1150" style="font-family:Arial,sans-serif">',
-           '<rect width="1520" height="1150" fill="#fff"/>', '<defs>']
+    svg = ['<svg xmlns="http://www.w3.org/2000/svg" width="1660" height="1150" viewBox="0 0 1660 1150" style="font-family:Arial,sans-serif">',
+           '<rect width="1660" height="1150" fill="#fff"/>', '<defs>']
     for i,(name,(color,_,_)) in enumerate(active.items()):
-        svg.append(f'<marker id="a{i}" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="strokeWidth"><path d="M0 0 L7 3.5 L0 7 Z" fill="{color}"/></marker>')
+        svg.append(f'<marker id="a{i}" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse" markerUnits="strokeWidth"><path d="M0 0 L7 3.5 L0 7 Z" fill="{color}"/></marker>')
     svg.append('</defs>')
     for x,w,title,sub in PANELS:
         svg.append(f'<rect x="{x}" y="15" width="{w}" height="1120" rx="7" fill="#f1f4f3" stroke="#d3dcda"/>')
         svg.append(f'<rect x="{x}" y="15" width="{w}" height="47" rx="6" fill="#344b52"/>')
         svg.append(f'<text x="{x+w/2}" y="45" text-anchor="middle" font-size="19" font-weight="700" fill="white">{title}</text>')
         svg.append(f'<text x="{x+w/2}" y="86" text-anchor="middle" font-size="15" fill="#526665">{sub}</text>')
-    for y, label in ((115, "ASSETS"), (643, "LIABILITIES")):
-        svg.append(f'<text x="36" y="{y}" font-size="11" font-weight="700" fill="#526665">{label}</text>')
+    for x, label in ((30, "ASSETS"), (230, "LIABILITIES")):
+        svg.append(f'<rect x="{x}" y="100" width="180" height="1015" rx="5" fill="#e8eeec" stroke="#d3dcda"/>')
+        svg.append(f'<text x="{x+90}" y="125" text-anchor="middle" font-size="15" font-weight="700" fill="#526665">{label}</text>')
     for x,y,w,h,title in HEADINGS:
         svg.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="4" fill="#e1e8e6"/>')
         svg.append(f'<text x="{x+w/2}" y="{y+20}" text-anchor="middle" font-size="14" font-weight="700" fill="#526665">{title}</text>')
@@ -223,7 +234,10 @@ def draw_map(selected):
             if not route:
                 continue
             points = " ".join(f"{x},{y}" for x,y in route)
-            start = f' marker-start="url(#a{i})"' if name in ("Foreign exchange swaps", "Central bank dollar swaps") else ""
+            two_way = (name in ("Foreign exchange swaps", "Central bank dollar swaps")
+                       or (name == "U.S. dollar repo" and target == "dealer"
+                           and source in ("usbank", "usbranch")))
+            start = f' marker-start="url(#a{i})"' if two_way else ""
             opacity = ".52" if overview else "1"
             svg.append(f'<polyline points="{points}" fill="none" stroke="{color}" stroke-width="2.1" stroke-linejoin="round" opacity="{opacity}" marker-end="url(#a{i})"{start}/>')
     for key,(x,y,w,h,title,group) in NODES.items():
@@ -279,4 +293,6 @@ with st.expander("Transaction legend"):
 with st.expander("Reading the map"):
     st.write("MMF means money market fund. GSE means government-sponsored enterprise. FHLB means Federal Home Loan Bank. MBS means mortgage-backed securities. TGA means Treasury General Account.")
     st.write("The map illustrates selected channels and eligible counterparties. It does not establish that a transfer occurred. The same institution may participate in several markets.")
+    st.markdown("[NY Fed repo and reverse repo operations](https://www.newyorkfed.org/markets/domestic-market-operations/monetary-policy-implementation/repo-reverse-repo-agreements)")
     st.markdown("Design reference · [New York Fed, Mapping U.S. Dollar Funding Flows](https://www.newyorkfed.org/research/blog/2019_LSE_Markets_Interactive_afonso). This is an independent schematic.")
+
