@@ -503,11 +503,11 @@ with col_y1:
 with col_y2:
     gradient_project_card(
         title="USD Funding Map",
-        tagline="Federal Reserve H.4.1 • Overnight funding markets",
+        tagline="Dollar funding markets • Institutional relationships",
         description=(
-            "Explore bank reserves, the Treasury General Account, foreign reverse repo and ON RRP "
-            "alongside SOFR, EFFR and IORB. Compare market episodes, rate spreads and historical "
-            "changes with interactive charts and FRED observations."
+            "Explore how the Federal Reserve, U.S. banks, money funds, dealers and offshore institutions "
+            "connect through dollar funding instruments. Select a transaction type to highlight its "
+            "path across the map."
         ),
         page_path="pages/01_USD_Funding_Map.py",
         link_label="🗺️ Explore USD Funding Map",
