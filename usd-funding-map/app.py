@@ -103,8 +103,11 @@ TRANSACTIONS = {
         "Overnight and term dollar cash lending between market participants against Treasury securities, agency debt, agency MBS and other collateral. Arrows show selected cash channels. Fed repurchase agreements are asset-side lending to eligible counterparties."),
     "Fed Funds Market": ("#36814e", [("fhlb","usbank"),("fhlb","usbranch")],
         "Federal Home Loan Banks and other eligible lenders can lend overnight to banks."),
-    "Overnight reverse repo": ("#178ca6", [("govmmf","rrp"),("dealer","rrp")],
-        "Eligible counterparties place cash at the Fed against securities through the ON RRP facility."),
+    "Fed Reverse Repo": ("#39a9cf", [
+        ("usbank","rrp"),("usbranch","rrp"),("dealer","rrp"),
+        ("govmmf","rrp"),("primemmf","rrp"),("fhlb","rrp"),("gse","rrp"),
+        ("usofficial","foreign_repo")],
+        "Eligible banks, primary dealers, money market funds and GSEs can place cash with the Fed through ON RRP. The foreign repo pool is a separate reverse repo service for eligible foreign official and international account holders. Arrows show cash moving to the Fed."),
     "Foreign repo pool": ("#8552a1", [("fcb","foreign_repo")],
         "Eligible foreign official institutions can invest cash through the Fed's foreign repo pool."),
     "Treasury cash account": ("#b57528", [("treasury","tga")],
@@ -274,6 +277,15 @@ def draw_map(selected):
                 marker = "context" if kind == "context" else f"a{i}"
                 dash = ' stroke-dasharray="6 5"' if kind == "indirect" else ""
                 svg.append(f'<polyline points="{points}" fill="none" stroke="{stroke}" stroke-width="2.5" stroke-linejoin="round"{dash} marker-end="url(#{marker})"/>')
+        elif name == "Fed Reverse Repo":
+            # Reference groups show eligible counterparties. Cash moves to the Fed.
+            svg.append('<rect x="412" y="470" width="466" height="80" fill="none" stroke="#687e78" stroke-width="1.5" stroke-dasharray="5 4"/>')
+            routes = [
+                ([(365,330),(365,490),(315,490)], False),
+                ([(412,510),(315,510)], False),
+                ([(375,970),(375,550),(335,550),(335,525),(315,525)], False),
+                ([(420,690),(340,690),(340,660),(315,660)], False),
+            ]
         elif name == "Repo Market":
             routes = REPO_ROUTES
         else:
@@ -287,7 +299,7 @@ def draw_map(selected):
             svg.append(f'<polyline points="{points}" fill="none" stroke="{color}" stroke-width="2.5" stroke-linejoin="round" opacity="{opacity}" marker-end="url(#a{i})"{start}/>')
     for key,(x,y,w,h,title,group) in NODES.items():
         lit = key in active_nodes
-        muted = selected in ("Fed Funds Market", "Repo Market", "Reserve balances") and not lit
+        muted = selected in ("Fed Funds Market", "Repo Market", "Reserve balances", "Fed Reverse Repo") and not lit
         if muted:
             svg.append('<g opacity="0.30" filter="url(#muted)">')
         ink = "#243c37" if lit else "#52645e"
@@ -345,6 +357,7 @@ with st.expander("Reading the map"):
     st.write("The map illustrates selected channels and eligible counterparties. It does not establish that a transfer occurred. The same institution may participate in several markets.")
     st.markdown("[NY Fed repo and reverse repo operations](https://www.newyorkfed.org/markets/domestic-market-operations/monetary-policy-implementation/repo-reverse-repo-agreements)")
     st.markdown("Design reference · [New York Fed, Mapping U.S. Dollar Funding Flows](https://www.newyorkfed.org/research/blog/2019_LSE_Markets_Interactive_afonso). This is an independent schematic.")
+
 
 
 
