@@ -106,7 +106,7 @@ TRANSACTIONS = {
     "Fed Repo": ("#376da4", [
         ("repo_assets","dealer"),("repo_assets","usbank"),("repo_assets","usbranch"),
         ("repo_assets","fcb")],
-        "The Fed lends cash against eligible securities to primary dealers and approved depository institutions through standing repo operations. The dashed FIMA repo channel provides dollars to approved foreign official account holders against Treasury securities. Cash flows away from the Fed."), 
+        "The Fed lends cash against eligible securities to primary dealers and approved depository institutions. The Banks and Dealers boundary represents these eligible counterparties. Dashed blue shows FIMA repo to approved foreign official accounts. Dashed green shows a possible indirect dollar channel through foreign parent banks to U.S. branches, not a direct Fed repo transaction."), 
     "Fed Reverse Repo": ("#39a9cf", [
         ("usbank","rrp"),("usbranch","rrp"),("dealer","rrp"),
         ("govmmf","rrp"),("primemmf","rrp"),("fhlb","rrp"),("gse","rrp"),
@@ -246,6 +246,7 @@ def draw_map(selected):
     for i,(name,(color,_,_)) in enumerate(active.items()):
         svg.append(f'<marker id="a{i}" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse" markerUnits="strokeWidth"><path d="M0 0 L8 4 L0 8 Z" fill="{color}"/></marker>')
     svg.append('<filter id="muted" x="-15%" y="-35%" width="130%" height="170%"><feGaussianBlur stdDeviation="1.6"/></filter>')
+    svg.append('<marker id="indirect" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0 0 L8 4 L0 8 Z" fill="#438675"/></marker>')
     svg.append('<marker id="context" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0 0 L8 4 L0 8 Z" fill="#87918d"/></marker></defs>')
     for x,w,title,sub in [(10,320,"FEDERAL RESERVE","Balance sheet"),
                            (350,610,"ONSHORE ENTITIES","U.S. dollar funding market"),
@@ -284,10 +285,9 @@ def draw_map(selected):
         elif name == "Fed Repo":
             # Solid domestic standing repo channels, with FIMA shown separately.
             routes = [
-                ([(170,570),(175,570),(175,135),(340,135),(340,280),(540,280)], False),
-                ([(340,190),(380,190)], False),
-                ([(340,135),(810,135),(810,160)], False),
+                ([(170,570),(175,570),(175,135),(340,135),(340,280),(350,280)], False),
             ]
+            svg.append('<polyline points="1000,240 970,240 970,190 930,190" fill="none" stroke="#438675" stroke-width="2.5" stroke-dasharray="3 5" stroke-linejoin="round" marker-end="url(#indirect)"/>')
             svg.append(f'<polyline points="340,135 340,95 970,95 970,240 1000,240" fill="none" stroke="{color}" stroke-width="2.5" stroke-dasharray="6 5" stroke-linejoin="round" marker-end="url(#a{i})"/>')
         elif name == "Fed Reverse Repo":
             # Reference groups show eligible counterparties. Cash moves to the Fed.
@@ -358,7 +358,7 @@ st.markdown(f'<div class="map-detail"><strong>{escape(selected)}</strong><br>{es
 with st.spinner("Rendering relationship map…"):
     st.image(draw_map(selected), use_column_width=True)
 if selected == "Fed Repo":
-    st.caption("Solid blue · Domestic standing repo. Dashed blue · FIMA repo with approved foreign official account holders. Arrows follow cash.")
+    st.caption("Solid blue · Domestic standing repo, ending at the eligible Banks and Dealers group. Dashed blue · FIMA repo. Dotted green · Possible indirect dollar funding via foreign parent banks to U.S. branches. These are illustrative channels.")
 elif selected == "Reserve balances":
     st.caption("Solid red · Depository reserve balances. Dashed red · Possible FHLB funding to banks. Gray · Other deposits at the Fed. These are illustrative channels.")
 else:
@@ -371,6 +371,7 @@ with st.expander("Reading the map"):
     st.write("The map illustrates selected channels and eligible counterparties. It does not establish that a transfer occurred. The same institution may participate in several markets.")
     st.markdown("[NY Fed repo and reverse repo operations](https://www.newyorkfed.org/markets/domestic-market-operations/monetary-policy-implementation/repo-reverse-repo-agreements)")
     st.markdown("Design reference · [New York Fed, Mapping U.S. Dollar Funding Flows](https://www.newyorkfed.org/research/blog/2019_LSE_Markets_Interactive_afonso). This is an independent schematic.")
+
 
 
 
