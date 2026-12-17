@@ -94,8 +94,8 @@ NODES["fcb"] = (1000, 130, 240, 220, NODES["fcb"][4], "Offshore")
 # Links represent examples of channels, not exhaustive counterparty lists.
 # Each pair follows the cash leg unless the description says otherwise.
 TRANSACTIONS = {
-    "Reserve account deposits": ("#b54c50", [("usbank","reserves"),("usbranch","reserves")],
-        "Eligible depository institutions hold balances at the Fed."),
+    "Reserve balances": ("#b54c50", [("usbank","reserves"),("usbranch","reserves")],
+        "Solid red arrows show depository institutions' reserve balances at the Fed. Dashed arrows show possible FHLB funding to banks via fed funds or advances. Gray arrows show FHLB and Fannie/Freddie deposits classified as other deposits."),
     "U.S. dollar repo": ("#294c5b", [
         ("repo_assets","dealer"),("usbank","dealer"),("usbranch","dealer"),
         ("govmmf","dealer"),("primemmf","dealer"),
@@ -233,7 +233,7 @@ def draw_map(selected):
            '<rect width="1280" height="1140" fill="#fff"/>','<defs>']
     for i,(name,(color,_,_)) in enumerate(active.items()):
         svg.append(f'<marker id="a{i}" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse" markerUnits="strokeWidth"><path d="M0 0 L8 4 L0 8 Z" fill="{color}"/></marker>')
-    svg.append('</defs>')
+    svg.append('<marker id="context" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0 0 L8 4 L0 8 Z" fill="#87918d"/></marker></defs>')
     for x,w,title,sub in [(10,320,"FEDERAL RESERVE","Balance sheet"),
                            (350,610,"ONSHORE ENTITIES","U.S. dollar funding market"),
                            (980,280,"OFFSHORE ENTITIES","International markets")]:
@@ -251,7 +251,24 @@ def draw_map(selected):
     # Group FHLBs and other GSEs separately from the Treasury.
     svg.append('<rect x="362" y="970" width="386" height="80" fill="none" stroke="#687e78" stroke-width="1.5" stroke-dasharray="5 4"/>')
     for i,(name,(color,pairs,_)) in enumerate(active.items()):
-        if name == "U.S. dollar repo":
+        if name == "Reserve balances":
+            active_nodes.update(("fhlb","gse","other_dep"))
+            routes = []
+            reserve_routes = [
+                ([(380,190),(365,190),(365,170),(335,170),(335,165),(315,165)], "direct"),
+                ([(810,160),(810,140),(345,140),(345,200),(315,200)], "direct"),
+                ([(384,980),(375,980),(375,235),(480,235),(480,220)], "indirect"),
+                ([(375,235),(810,235),(810,220)], "indirect"),
+                ([(370,1010),(350,1010),(350,985),(315,985)], "context"),
+                ([(650,1040),(650,1070),(340,1070),(340,1000),(315,1000)], "context"),
+            ]
+            for route, kind in reserve_routes:
+                points = " ".join(f"{x},{y}" for x,y in route)
+                stroke = "#87918d" if kind == "context" else color
+                marker = "context" if kind == "context" else f"a{i}"
+                dash = ' stroke-dasharray="6 5"' if kind == "indirect" else ""
+                svg.append(f'<polyline points="{points}" fill="none" stroke="{stroke}" stroke-width="2.5" stroke-linejoin="round"{dash} marker-end="url(#{marker})"/>')
+        elif name == "U.S. dollar repo":
             routes = REPO_ROUTES
         else:
             routes = [(route_between(a,b), name in ("Foreign exchange swaps","Central bank dollar swaps")) for a,b in pairs]
@@ -305,7 +322,10 @@ else:
 st.markdown(f'<div class="map-detail"><strong>{escape(selected)}</strong><br>{escape(detail)}</div>', unsafe_allow_html=True)
 with st.spinner("Rendering relationship map…"):
     st.image(draw_map(selected), use_column_width=True)
-st.caption("Illustrative relationships without amounts. Arrows follow cash unless the transaction description specifies securities or an exchange.")
+if selected == "Reserve balances":
+    st.caption("Solid red · Depository reserve balances. Dashed red · Possible FHLB funding to banks. Gray · Other deposits at the Fed. These are illustrative channels.")
+else:
+    st.caption("Illustrative relationships without amounts. Arrows follow cash unless the transaction description specifies securities or an exchange.")
 with st.expander("Transaction legend"):
     for name,(color,_,_) in TRANSACTIONS.items():
         st.markdown(f'<div style="font-size:.85rem;line-height:1.7"><span style="color:{color};font-weight:800">●</span> {escape(name)}</div>', unsafe_allow_html=True)
@@ -314,6 +334,7 @@ with st.expander("Reading the map"):
     st.write("The map illustrates selected channels and eligible counterparties. It does not establish that a transfer occurred. The same institution may participate in several markets.")
     st.markdown("[NY Fed repo and reverse repo operations](https://www.newyorkfed.org/markets/domestic-market-operations/monetary-policy-implementation/repo-reverse-repo-agreements)")
     st.markdown("Design reference · [New York Fed, Mapping U.S. Dollar Funding Flows](https://www.newyorkfed.org/research/blog/2019_LSE_Markets_Interactive_afonso). This is an independent schematic.")
+
 
 
 
