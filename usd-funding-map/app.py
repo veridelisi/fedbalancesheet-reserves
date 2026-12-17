@@ -96,7 +96,7 @@ NODES["fcb"] = (1000, 130, 240, 220, NODES["fcb"][4], "Offshore")
 TRANSACTIONS = {
     "Reserve balances": ("#b54c50", [("usbank","reserves"),("usbranch","reserves")],
         "Solid red arrows show depository institutions' reserve balances at the Fed. Dashed arrows show possible FHLB funding to banks via fed funds or advances. Gray arrows show FHLB and Fannie/Freddie deposits classified as other deposits."),
-    "U.S. dollar repo": ("#294c5b", [
+    "Repo Market": ("#294c5b", [
         ("repo_assets","dealer"),("usbank","dealer"),("usbranch","dealer"),
         ("govmmf","dealer"),("primemmf","dealer"),
         ("lender","dealer"),("fhlb","usbank"),("gse","usbank"),("fcb","usbank")],
@@ -229,6 +229,9 @@ REPO_ROUTES = [
 def draw_map(selected):
     active = TRANSACTIONS if selected == "All relationships" else {selected: TRANSACTIONS[selected]}
     active_nodes = {n for _,pairs,_ in active.values() for pair in pairs for n in pair}
+    if selected == "Repo Market":
+        active_nodes.update(key for key, (*_, group) in NODES.items()
+                            if group in ("Intermediaries", "Investors", "Government"))
     if selected == "Fed Funds Market":
         active_nodes.update(("fhlb","gse","usbank","usbranch"))
     svg = ['<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1140" viewBox="0 0 1280 1140" style="font-family:Arial,sans-serif">',
@@ -271,7 +274,7 @@ def draw_map(selected):
                 marker = "context" if kind == "context" else f"a{i}"
                 dash = ' stroke-dasharray="6 5"' if kind == "indirect" else ""
                 svg.append(f'<polyline points="{points}" fill="none" stroke="{stroke}" stroke-width="2.5" stroke-linejoin="round"{dash} marker-end="url(#{marker})"/>')
-        elif name == "U.S. dollar repo":
+        elif name == "Repo Market":
             routes = REPO_ROUTES
         else:
             routes = [(route_between(a,b), name in ("Foreign exchange swaps","Central bank dollar swaps")) for a,b in pairs]
@@ -284,7 +287,7 @@ def draw_map(selected):
             svg.append(f'<polyline points="{points}" fill="none" stroke="{color}" stroke-width="2.5" stroke-linejoin="round" opacity="{opacity}" marker-end="url(#a{i})"{start}/>')
     for key,(x,y,w,h,title,group) in NODES.items():
         lit = key in active_nodes
-        muted = selected == "Fed Funds Market" and not lit
+        muted = selected in ("Fed Funds Market", "Repo Market") and not lit
         if muted:
             svg.append('<g opacity="0.30" filter="url(#muted)">')
         ink = "#243c37" if lit else "#52645e"
@@ -342,6 +345,7 @@ with st.expander("Reading the map"):
     st.write("The map illustrates selected channels and eligible counterparties. It does not establish that a transfer occurred. The same institution may participate in several markets.")
     st.markdown("[NY Fed repo and reverse repo operations](https://www.newyorkfed.org/markets/domestic-market-operations/monetary-policy-implementation/repo-reverse-repo-agreements)")
     st.markdown("Design reference · [New York Fed, Mapping U.S. Dollar Funding Flows](https://www.newyorkfed.org/research/blog/2019_LSE_Markets_Interactive_afonso). This is an independent schematic.")
+
 
 
 
