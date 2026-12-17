@@ -5,7 +5,39 @@ from math import hypot
 import streamlit as st
 
 st.set_page_config(page_title="USD Funding Map", page_icon="🗺️", layout="wide",
-                   initial_sidebar_state="expanded")
+                   initial_sidebar_state="collapsed")
+
+# ---------------------------- Top navigation ----------------------------
+cols = st.columns(12)
+with cols[0]:
+    st.page_link("streamlit_app.py", label="🏠 Home")
+with cols[1]:
+    st.page_link("pages/01_Reserves.py", label="🌍 Reserves")
+with cols[2]:
+    st.page_link("pages/01_FDIC.py", label="🏦 FDIC")
+with cols[3]:
+    st.page_link("pages/01_Repo.py", label="🔄 Repo")
+with cols[4]:
+    st.page_link("pages/01_Repo2.py", label="♻️ Repo 2")
+with cols[5]:
+    st.page_link("pages/01_TGA.py", label="🏛️ TGA")
+with cols[6]:
+    st.page_link("pages/01_PublicBalance.py", label="📊 P.Balance")
+with cols[7]:
+    st.page_link("pages/01_Interest.py", label="📈 Rates")
+with cols[8]:
+    st.page_link("pages/01_Desk.py", label="🛰️ Desk")
+with cols[9]:
+    st.page_link("pages/01_Yield.py", label="🌍 Yield")
+with cols[10]:
+    st.page_link("pages/01_Eurodollar.py", label="💡 Eurodollar")
+with cols[11]:
+    st.page_link("pages/01_USD_Funding_Map.py", label="🗺️ Map")
+
+st.markdown("""<style>
+[data-testid="stSidebarNav"] {display:none;}
+section[data-testid="stSidebar"][aria-expanded="true"] {display:none;}
+</style>""", unsafe_allow_html=True)
 
 # Positions are in SVG coordinates. Each node has a title and optional subtitle.
 NODES = {
@@ -158,20 +190,17 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
-with st.sidebar:
-    st.subheader("Transaction types")
-    selected = st.radio("Select a relationship", ["All relationships", *TRANSACTIONS], label_visibility="collapsed")
-    st.caption("Select a type to highlight its arrows.")
-    for name, item in TRANSACTIONS.items():
-        st.markdown(f'<div style="font-size:.79rem;line-height:1.8"><span style="color:{item["color"]};font-weight:800">●</span> {escape(name)}</div>', unsafe_allow_html=True)
-
+selected = st.selectbox("Transaction type", ["All relationships", *TRANSACTIONS])
 if selected == "All relationships":
-    detail = "All conceptual connections are shown. Select a transaction type in the sidebar to isolate its route."
+    detail = "All conceptual connections are shown. Select a transaction type above to isolate its route."
 else:
     detail = TRANSACTIONS[selected]["description"]
 st.markdown(f'<div class="map-detail"><strong>{escape(selected)}</strong><br>{escape(detail)}</div>', unsafe_allow_html=True)
 st.image(draw_map(selected), use_column_width=True)
 st.caption("Arrows show conceptual relationships. Direction follows cash where applicable. Securities deliveries, account placements and two-way exchanges are explained in the selected transaction.")
+with st.expander("Transaction legend"):
+    for name, item in TRANSACTIONS.items():
+        st.markdown(f'<div style="font-size:.85rem;line-height:1.7"><span style="color:{item["color"]};font-weight:800">●</span> {escape(name)}</div>', unsafe_allow_html=True)
 with st.expander("Reading the map"):
     st.write("The map groups institutions by their role in dollar funding markets. It illustrates selected channels and does not measure transaction volumes or establish that a particular transfer occurred.")
     st.write("GSE means government-sponsored enterprise. FHLB means Federal Home Loan Bank. ON RRP means overnight reverse repurchase agreement. TGA means Treasury General Account.")

@@ -12,7 +12,7 @@ import datetime as dt
 st.set_page_config(page_title="Repo Dashboard", layout="wide")
 
 # ---------------------------- Top nav (your template) -----------------
-cols = st.columns(11)
+cols = st.columns(12)
 with cols[0]:
     st.page_link("streamlit_app.py", label="🏠 Home")
 with cols[1]:
@@ -35,6 +35,8 @@ with cols[9]:
     st.page_link("pages/01_Yield.py", label="🌍 Yield")
 with cols[10]:
     st.page_link("pages/01_Eurodollar.py", label="💡 Eurodollar")
+with cols[11]:
+    st.page_link("pages/01_USD_Funding_Map.py", label="🗺️ Map")
 
 # ---------------------------- STOP Expanded -----------------
 st.markdown(
