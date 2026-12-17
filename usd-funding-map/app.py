@@ -109,7 +109,7 @@ def arrowhead(a, b, color):
 def draw_map(selected):
     active = TRANSACTIONS if selected == "All relationships" else {selected: TRANSACTIONS[selected]}
     active_nodes = {node for item in active.values() for node in item["nodes"]}
-    svg = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 715" role="img" aria-label="Dollar funding relationship map" style="width:100%;min-width:850px;height:auto;font-family:Arial,sans-serif">']
+    svg = ['<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="715" viewBox="0 0 1120 715" role="img" aria-label="Dollar funding relationship map" style="font-family:Arial,sans-serif">']
     panels = [
         (12, 270, "FEDERAL RESERVE", "Balance sheet"),
         (310, 530, "ONSHORE ENTITIES", "U.S. dollar funding market"),
@@ -137,7 +137,7 @@ def draw_map(selected):
         svg.append(f'<text x="{x+w/2}" y="{y+25}" text-anchor="middle" font-size="15" font-weight="700" fill="{ink}">{escape(title)}</text>')
         svg.append(f'<text x="{x+w/2}" y="{y+45}" text-anchor="middle" font-size="11.5" fill="#526665">{escape(sub)}</text>')
     svg.append('</svg>')
-    return '<div style="background:#fff;border:1px solid #d2d9d6;border-radius:8px;overflow-x:auto;padding:8px">' + "".join(svg) + '</div>'
+    return "".join(svg)
 
 st.markdown("""
 <style>
@@ -170,7 +170,7 @@ if selected == "All relationships":
 else:
     detail = TRANSACTIONS[selected]["description"]
 st.markdown(f'<div class="map-detail"><strong>{escape(selected)}</strong><br>{escape(detail)}</div>', unsafe_allow_html=True)
-st.html(draw_map(selected))
+st.image(draw_map(selected), use_column_width=True)
 st.caption("Arrows show conceptual relationships. Direction follows cash where applicable. Securities deliveries, account placements and two-way exchanges are explained in the selected transaction.")
 with st.expander("Reading the map"):
     st.write("The map groups institutions by their role in dollar funding markets. It illustrates selected channels and does not measure transaction volumes or establish that a particular transfer occurred.")
