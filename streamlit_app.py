@@ -167,6 +167,7 @@ st.markdown("""
         .gradient-desk { background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); }
         .gradient-eurodollar { background: linear-gradient(135deg, #06b6d4 0%, #0891b2 100%); }
         .gradient-fdic { background: linear-gradient(135deg, #0ea5e9 0%, #0369a1 100%); }
+        .gradient-funding { background: linear-gradient(135deg, #0f766e 0%, #164e63 100%); }
         .gradient-yield { background: linear-gradient(135deg, #64748b 0%, #334155 100%); }
 
 
@@ -272,7 +273,7 @@ st.markdown("""
     <div class="stats-container">
         <div style="display: flex; justify-content: space-around; flex-wrap: wrap;">
             <div class="stat-item">
-                <span class="stat-number">10</span>
+                <span class="stat-number">11</span>
                 <span class="stat-label">Dashboards</span>
             </div>
             <div class="stat-item">
@@ -500,7 +501,20 @@ with col_y1:
     )
 
 with col_y2:
-    st.empty()  # reserved for future module
+    gradient_project_card(
+        title="USD Funding Map",
+        tagline="Federal Reserve H.4.1 • Overnight funding markets",
+        description=(
+            "Explore bank reserves, the Treasury General Account, foreign reverse repo and ON RRP "
+            "alongside SOFR, EFFR and IORB. Compare market episodes, rate spreads and historical "
+            "changes with interactive charts and FRED observations."
+        ),
+        page_path="pages/01_USD_Funding_Map.py",
+        link_label="🗺️ Explore USD Funding Map",
+        icon="🗺️",
+        gradient_class="gradient-funding",
+        badge_text="Funding Map"
+    )
 
     
 
