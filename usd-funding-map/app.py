@@ -98,8 +98,8 @@ TRANSACTIONS = {
         "Eligible depository institutions hold balances at the Fed."),
     "U.S. dollar repo": ("#294c5b", [
         ("repo_assets","dealer"),("usbank","dealer"),("usbranch","dealer"),
-        ("dealer","hedge"),("govmmf","dealer"),("primemmf","dealer"),
-        ("lender","dealer"),("fhlb","usbank"),("fcb","usbank")],
+        ("govmmf","dealer"),("primemmf","dealer"),
+        ("lender","dealer"),("fhlb","usbank"),("gse","usbank"),("fcb","usbank")],
         "Overnight and term dollar cash lending between market participants against Treasury securities, agency debt, agency MBS and other collateral. Arrows show selected cash channels. Fed repurchase agreements are asset-side lending to eligible counterparties."),
     "Fed funds lending": ("#36814e", [("fhlb","usbank"),("fhlb","usbranch")],
         "Federal Home Loan Banks and other eligible lenders can lend overnight to banks."),
@@ -220,9 +220,8 @@ REPO_ROUTES = [
     ([(170,570),(175,570),(175,135),(340,135),(340,280),(540,280)], False),
     ([(580,190),(610,190),(610,250)], True),
     ([(690,190),(670,190),(670,250)], True),
-    ([(740,280),(950,280),(950,690),(870,690)], False),
-    ([(800,350),(800,330)], False),
-    ([(370,1010),(360,1010),(360,330)], False),
+    ([(650,350),(650,330)], False),
+    ([(375,970),(375,330)], False),
     ([(1000,240),(950,240)], False),
 ]
 
@@ -249,6 +248,8 @@ def draw_map(selected):
     for y,h,title in [(100,230,"Banks and Dealers"),(350,530,"Onshore Investors"),(920,185,"U.S. Government Entities")]:
         svg.append(box(350 if y != 350 else 390,y,610 if y != 350 else 520,h,"#f7f8f7","#687e78"))
         svg.append(label(655 if y != 350 else 650,y+25,[title],17,700))
+    # Group FHLBs and other GSEs separately from the Treasury.
+    svg.append('<rect x="362" y="970" width="386" height="80" fill="none" stroke="#687e78" stroke-width="1.5" stroke-dasharray="5 4"/>')
     for i,(name,(color,pairs,_)) in enumerate(active.items()):
         if name == "U.S. dollar repo":
             routes = REPO_ROUTES
@@ -313,5 +314,6 @@ with st.expander("Reading the map"):
     st.write("The map illustrates selected channels and eligible counterparties. It does not establish that a transfer occurred. The same institution may participate in several markets.")
     st.markdown("[NY Fed repo and reverse repo operations](https://www.newyorkfed.org/markets/domestic-market-operations/monetary-policy-implementation/repo-reverse-repo-agreements)")
     st.markdown("Design reference · [New York Fed, Mapping U.S. Dollar Funding Flows](https://www.newyorkfed.org/research/blog/2019_LSE_Markets_Interactive_afonso). This is an independent schematic.")
+
 
 
