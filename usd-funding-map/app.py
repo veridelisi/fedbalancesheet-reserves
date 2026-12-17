@@ -101,7 +101,7 @@ TRANSACTIONS = {
         ("govmmf","dealer"),("primemmf","dealer"),
         ("lender","dealer"),("fhlb","usbank"),("gse","usbank"),("fcb","usbank")],
         "Overnight and term dollar cash lending between market participants against Treasury securities, agency debt, agency MBS and other collateral. Arrows show selected cash channels. Fed repurchase agreements are asset-side lending to eligible counterparties."),
-    "Fed funds lending": ("#36814e", [("fhlb","usbank"),("fhlb","usbranch")],
+    "Fed Funds Market": ("#36814e", [("fhlb","usbank"),("fhlb","usbranch")],
         "Federal Home Loan Banks and other eligible lenders can lend overnight to banks."),
     "Overnight reverse repo": ("#178ca6", [("govmmf","rrp"),("dealer","rrp")],
         "Eligible counterparties place cash at the Fed against securities through the ON RRP facility."),
@@ -229,10 +229,13 @@ REPO_ROUTES = [
 def draw_map(selected):
     active = TRANSACTIONS if selected == "All relationships" else {selected: TRANSACTIONS[selected]}
     active_nodes = {n for _,pairs,_ in active.values() for pair in pairs for n in pair}
+    if selected == "Fed Funds Market":
+        active_nodes.update(("fhlb","gse","usbank","usbranch"))
     svg = ['<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1140" viewBox="0 0 1280 1140" style="font-family:Arial,sans-serif">',
            '<rect width="1280" height="1140" fill="#fff"/>','<defs>']
     for i,(name,(color,_,_)) in enumerate(active.items()):
         svg.append(f'<marker id="a{i}" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse" markerUnits="strokeWidth"><path d="M0 0 L8 4 L0 8 Z" fill="{color}"/></marker>')
+    svg.append('<filter id="muted" x="-15%" y="-35%" width="130%" height="170%"><feGaussianBlur stdDeviation="1.6"/></filter>')
     svg.append('<marker id="context" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0 0 L8 4 L0 8 Z" fill="#87918d"/></marker></defs>')
     for x,w,title,sub in [(10,320,"FEDERAL RESERVE","Balance sheet"),
                            (350,610,"ONSHORE ENTITIES","U.S. dollar funding market"),
@@ -281,6 +284,9 @@ def draw_map(selected):
             svg.append(f'<polyline points="{points}" fill="none" stroke="{color}" stroke-width="2.5" stroke-linejoin="round" opacity="{opacity}" marker-end="url(#a{i})"{start}/>')
     for key,(x,y,w,h,title,group) in NODES.items():
         lit = key in active_nodes
+        muted = selected == "Fed Funds Market" and not lit
+        if muted:
+            svg.append('<g opacity="0.30" filter="url(#muted)">')
         ink = "#243c37" if lit else "#52645e"
         fill = "#fff" if lit else "#f9faf9"
         stroke = "#607e77" if lit else "#a7b5af"
@@ -295,6 +301,8 @@ def draw_map(selected):
             svg.append(f'<ellipse cx="{cx}" cy="{cy}" rx="{w/2}" ry="{h/2}" fill="{fill}" stroke="{stroke}"/>')
         limit = 17 if group.startswith("Fed") else max(17,int(w/9))
         svg.append(label(cx,cy+5,text_lines(title,limit),15,600,ink))
+        if muted:
+            svg.append("</g>")
     svg.append('</svg>')
     return "".join(svg)
 
@@ -334,6 +342,7 @@ with st.expander("Reading the map"):
     st.write("The map illustrates selected channels and eligible counterparties. It does not establish that a transfer occurred. The same institution may participate in several markets.")
     st.markdown("[NY Fed repo and reverse repo operations](https://www.newyorkfed.org/markets/domestic-market-operations/monetary-policy-implementation/repo-reverse-repo-agreements)")
     st.markdown("Design reference · [New York Fed, Mapping U.S. Dollar Funding Flows](https://www.newyorkfed.org/research/blog/2019_LSE_Markets_Interactive_afonso). This is an independent schematic.")
+
 
 
 
