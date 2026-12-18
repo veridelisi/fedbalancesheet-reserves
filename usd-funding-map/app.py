@@ -391,8 +391,40 @@ Solid red links identify banks’ reserve holdings. Dashed red links illustrate 
 """
 }
 
+def render_reserve_data():
+    from veridelisi_reserve_data import load_reserve_snapshot
+
+    st.markdown("### Real-time data")
+    st.caption("Latest published reports. These figures are not intraday.")
+    try:
+        with st.spinner("Loading FDIC and Federal Reserve reports…"):
+            data = load_reserve_snapshot()
+    except Exception as exc:
+        st.warning(f"Reserve data could not be loaded: {exc}")
+        return
+    cols = st.columns(3)
+    total = data["total"]
+    cols[0].metric("Insured U.S. Banks", f'{data["domestic"]:.2f}T USD')
+    cols[1].metric("Foreign Banks (U.S. Branches)", f'{data["foreign"]:.2f}T USD')
+    cols[2].metric("Total (two sources)", f'{total:.2f}T USD')
+    if total > 0:
+        st.caption(f'Shares: {data["domestic"] / total:.1%} insured U.S. banks · '
+                   f'{data["foreign"] / total:.1%} foreign branches and agencies.')
+    fdic_date = data["fdic_date"]
+    fdic_date = f"{fdic_date[:4]}-{fdic_date[4:6]}-{fdic_date[6:8]}"
+    st.caption(f'FDIC report: {fdic_date} · Fed Table 4.30: {data["foreign_date"] or "date unavailable"}. '
+               'The total combines the latest available reports and excludes credit unions.')
+    st.markdown("[FDIC dashboard](https://veridelisi.streamlit.app/~/+/FDIC) · "
+                "[Federal Reserve Table 4.30](https://www.federalreserve.gov/data/assetliab/current.htm)")
+
+
 with st.expander("More Detailed Explanation"):
-    if selected in DETAILED_EXPLANATIONS:
+    if selected == "Reserve balances":
+        intro, rest = DETAILED_EXPLANATIONS[selected].split("### Who is connected?", 1)
+        st.markdown(intro)
+        render_reserve_data()
+        st.markdown("### Who is connected?" + rest)
+    elif selected in DETAILED_EXPLANATIONS:
         st.markdown(DETAILED_EXPLANATIONS[selected])
     elif selected == "All relationships":
         st.write("Select a transaction type above to explore its participants and connections.")
