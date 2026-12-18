@@ -363,6 +363,48 @@ elif selected == "Reserve balances":
     st.caption("Solid red · Depository reserve balances. Dashed red · Possible FHLB funding to banks. Gray · Other deposits at the Fed. These are illustrative channels.")
 else:
     st.caption("Illustrative relationships without amounts. Arrows follow cash unless the transaction description specifies securities or an exchange.")
+# Explanations are added one market at a time.
+DETAILED_EXPLANATIONS = {
+    "Reserve balances": """
+### What are reserve balances?
+
+Reserve balances are deposits held by eligible depository institutions at Federal Reserve Banks. They appear as liabilities of the Fed and as assets of the institutions holding them. U.S. banks, U.S. branches of foreign banks and credit unions can hold reserves. The map groups these institutions schematically.
+
+### Who is connected?
+
+- **U.S. banks and U.S. branches of foreign banks** hold reserve balances at the Fed. Eligible institutions earn interest on reserve balances (IORB).
+- **Federal Home Loan Banks (FHLBs)** can hold deposits at the Fed and provide funding to banks through federal funds lending and collateralized advances. Their own Fed deposits are classified separately from depository institutions’ reserve balances and do not earn IORB.
+- **Fannie Mae and Freddie Mac** may hold deposits classified as other deposits at the Fed. They are shown with FHLBs for that accounting connection. Their inclusion does not imply that they are major federal funds lenders.
+- **The Federal Reserve** records reserve balances and other deposits as distinct liabilities. Changes in the Treasury General Account and other non-reserve liabilities can also affect the supply of bank reserves, all else equal.
+
+### How to read the arrows
+
+Solid red links identify banks’ reserve holdings. Dashed red links illustrate possible FHLB funding to banks. When funds move from an FHLB’s own Fed deposit account to a bank’s reserve account, bank reserves can rise as other deposits fall. Transfers between banks redistribute reserves without changing their aggregate level. Gray links show other deposits at the Fed. The diagram is conceptual and does not show actual transactions or amounts.
+
+### Further reading
+
+- [NY Fed — Reserves and Where to Find Them](https://libertystreeteconomics.newyorkfed.org/2025/06/reserves-and-where-to-find-them/)
+- [NY Fed — Who’s Borrowing and Lending in the Fed Funds Market Today?](https://libertystreeteconomics.newyorkfed.org/2023/10/whos-borrowing-and-lending-in-the-fed-funds-market-today/)
+- [Federal Reserve Board — Balance Sheet Table 10 definitions](https://www.federalreserve.gov/monetarypolicy/bst_table10popup.htm)
+- [NY Fed — Monetary Policy Implementation Framework](https://tellerwindow.newyorkfed.org/2024/08/05/the-federal-reserve-and-its-monetary-policy-implementation-framework/)
+"""
+}
+
+with st.expander("More Detailed Explanation"):
+    if selected in DETAILED_EXPLANATIONS:
+        st.markdown(DETAILED_EXPLANATIONS[selected])
+    elif selected == "All relationships":
+        st.write("Select a transaction type above to explore its participants and connections.")
+    else:
+        _, pairs, description = TRANSACTIONS[selected]
+        st.markdown("### Participants and relationships")
+        st.write(description)
+        participants = dict.fromkeys(node for pair in pairs for node in pair)
+        st.markdown("**Institutions and balance-sheet items**")
+        for node in participants:
+            st.markdown(f"- {NODES[node][4]}")
+        st.caption("These are selected participants in the schematic.")
+
 with st.expander("Transaction legend"):
     for name,(color,_,_) in TRANSACTIONS.items():
         st.markdown(f'<div style="font-size:.85rem;line-height:1.7"><span style="color:{color};font-weight:800">●</span> {escape(name)}</div>', unsafe_allow_html=True)
@@ -371,6 +413,7 @@ with st.expander("Reading the map"):
     st.write("The map illustrates selected channels and eligible counterparties. It does not establish that a transfer occurred. The same institution may participate in several markets.")
     st.markdown("[NY Fed repo and reverse repo operations](https://www.newyorkfed.org/markets/domestic-market-operations/monetary-policy-implementation/repo-reverse-repo-agreements)")
     st.markdown("Design reference · [New York Fed, Mapping U.S. Dollar Funding Flows](https://www.newyorkfed.org/research/blog/2019_LSE_Markets_Interactive_afonso). This is an independent schematic.")
+
 
 
 
