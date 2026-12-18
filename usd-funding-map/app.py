@@ -402,7 +402,7 @@ Gara Afonso, Jun-Davinci Choi, Gonzalo Cisternas and Will Riordan.
 - [Repo and Reverse Repo Agreements](https://www.newyorkfed.org/markets/domestic-market-operations/monetary-policy-implementation/repo-reverse-repo-agreements)
 - [Reference Rates: SOFR, BGCR and TGCR](https://www.newyorkfed.org/markets/reference-rates)
 
-*Engin Yılmaz · 2026 · Ankara*
+
 """,
     "Reserve balances": """
 ### What are reserve balances?
