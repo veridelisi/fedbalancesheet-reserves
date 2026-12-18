@@ -383,10 +383,11 @@ Solid red links identify banks’ reserve holdings. Dashed red links illustrate 
 
 ### Further reading
 
-- [NY Fed — Reserves and Where to Find Them](https://libertystreeteconomics.newyorkfed.org/2025/06/reserves-and-where-to-find-them/)
-- [NY Fed — Who’s Borrowing and Lending in the Fed Funds Market Today?](https://libertystreeteconomics.newyorkfed.org/2023/10/whos-borrowing-and-lending-in-the-fed-funds-market-today/)
-- [Federal Reserve Board — Balance Sheet Table 10 definitions](https://www.federalreserve.gov/monetarypolicy/bst_table10popup.htm)
-- [NY Fed — Monetary Policy Implementation Framework](https://tellerwindow.newyorkfed.org/2024/08/05/the-federal-reserve-and-its-monetary-policy-implementation-framework/)
+- [VeriDelisi — Who Holds U.S. Dollar Reserves?](https://veridelisi.substack.com/p/who-holds-us-dollar-reserves)
+- [VeriDelisi — Understanding the Fed’s Balance Sheet: A Basic Guide](https://veridelisi.substack.com/p/understanding-the-feds-balance-sheet-assets-fed)
+- [VeriDelisi — FHLB: The Secret Star of the U.S. Monetary System?](https://veridelisi.substack.com/p/fhbl-the-secret-star-of-the-us-monetary)
+- [VeriDelisi — FDIC Dashboard](https://veridelisi.streamlit.app/~/+/FDIC)
+
 """
 }
 
@@ -405,22 +406,6 @@ with st.expander("More Detailed Explanation"):
             st.markdown(f"- {NODES[node][4]}")
         st.caption("These are selected participants in the schematic.")
 
-with st.expander("Transaction legend"):
-    for name,(color,_,_) in TRANSACTIONS.items():
-        st.markdown(f'<div style="font-size:.85rem;line-height:1.7"><span style="color:{color};font-weight:800">●</span> {escape(name)}</div>', unsafe_allow_html=True)
-with st.expander("Reading the map"):
-    st.write("MMF means money market fund. GSE means government-sponsored enterprise. FHLB means Federal Home Loan Bank. MBS means mortgage-backed securities. TGA means Treasury General Account.")
-    st.write("The map illustrates selected channels and eligible counterparties. It does not establish that a transfer occurred. The same institution may participate in several markets.")
-    st.markdown("[NY Fed repo and reverse repo operations](https://www.newyorkfed.org/markets/domestic-market-operations/monetary-policy-implementation/repo-reverse-repo-agreements)")
-    st.markdown("Design reference · [New York Fed, Mapping U.S. Dollar Funding Flows](https://www.newyorkfed.org/research/blog/2019_LSE_Markets_Interactive_afonso). This is an independent schematic.")
-
-
-
-
-
-
-
-
-
-
+st.divider()
+st.caption("Engin Yılmaz · 2026 · Ankara")
 
