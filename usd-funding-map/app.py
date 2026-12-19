@@ -104,9 +104,8 @@ TRANSACTIONS = {
     "Fed Funds Market": ("#36814e", [("fhlb","usbank"),("fhlb","usbranch")],
         "Federal Home Loan Banks and other eligible lenders can lend overnight to banks."),
     "Fed Repo": ("#376da4", [
-        ("repo_assets","dealer"),("repo_assets","usbank"),("repo_assets","usbranch"),
-        ("repo_assets","fcb")],
-        "The Fed lends cash against eligible securities to primary dealers and approved depository institutions. The Banks and Dealers boundary represents these eligible counterparties. Dashed blue shows FIMA repo to approved foreign official accounts. Dashed green shows a possible indirect dollar channel through foreign parent banks to U.S. branches, not a direct Fed repo transaction."), 
+        ("repo_assets","dealer"),("repo_assets","usbank"),("repo_assets","usbranch")],
+        "The Fed lends cash against eligible securities to primary dealers and approved depository institutions. The Banks and Dealers boundary represents these eligible counterparties."), 
     "Fed Reverse Repo": ("#39a9cf", [
         ("usbank","rrp"),("usbranch","rrp"),("dealer","rrp"),
         ("govmmf","rrp"),("primemmf","rrp"),("fhlb","rrp"),("gse","rrp"),
@@ -283,12 +282,10 @@ def draw_map(selected):
                 dash = ' stroke-dasharray="6 5"' if kind == "indirect" else ""
                 svg.append(f'<polyline points="{points}" fill="none" stroke="{stroke}" stroke-width="2.5" stroke-linejoin="round"{dash} marker-end="url(#{marker})"/>')
         elif name == "Fed Repo":
-            # Solid domestic standing repo channels, with FIMA shown separately.
+            # Domestic standing repo channels end at Banks and Dealers.
             routes = [
                 ([(170,570),(175,570),(175,135),(340,135),(340,280),(350,280)], False),
             ]
-            svg.append('<polyline points="1000,240 970,240 970,190 930,190" fill="none" stroke="#438675" stroke-width="2.5" stroke-dasharray="3 5" stroke-linejoin="round" marker-end="url(#indirect)"/>')
-            svg.append(f'<polyline points="340,135 340,95 970,95 970,240 1000,240" fill="none" stroke="{color}" stroke-width="2.5" stroke-dasharray="6 5" stroke-linejoin="round" marker-end="url(#a{i})"/>')
         elif name == "Fed Reverse Repo":
             # Reference groups show eligible counterparties. Cash moves to the Fed.
             svg.append('<rect x="412" y="470" width="466" height="80" fill="none" stroke="#687e78" stroke-width="1.5" stroke-dasharray="5 4"/>')
@@ -358,7 +355,7 @@ st.markdown(f'<div class="map-detail"><strong>{escape(selected)}</strong><br>{es
 with st.spinner("Rendering relationship map…"):
     st.image(draw_map(selected), use_column_width=True)
 if selected == "Fed Repo":
-    st.caption("Solid blue · Domestic standing repo, ending at the eligible Banks and Dealers group. Dashed blue · FIMA repo. Dotted green · Possible indirect dollar funding via foreign parent banks to U.S. branches. These are illustrative channels.")
+    st.caption("Solid blue · Domestic standing repo, ending at the eligible Banks and Dealers group. These are illustrative channels.")
 elif selected == "Reserve balances":
     st.caption("Solid red · Depository reserve balances. Dashed red · Possible FHLB funding to banks. Gray · Other deposits at the Fed. These are illustrative channels.")
 else:
