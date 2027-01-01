@@ -218,26 +218,59 @@ else:
 
 st.divider()
 st.subheader("Funding pressure indicators")
-st.caption("Compare existing financing with outright Treasury positions and SOFR relative to the interest rate on reserve balances.")
-if st.checkbox("Load Treasury positions and SOFR–IORB",key="repo_context"):
-    try:
-        with st.spinner("Loading official comparison series…"):
-            context=load_context(tuple(view.index))
-        joined=view.join(context)
-        l,r=st.columns(2)
-        with l: show(line_chart(joined,["Net repo","Net Treasury positions"],"Financing and net Treasury positions"),"repo_context_positions")
-        with r:
-            fig=make_subplots(specs=[[{"secondary_y":True}]])
-            fig.add_trace(go.Scatter(x=joined.index,y=joined["Net repo"],name="Net repo",line=dict(color=BLUE),mode="lines+markers",connectgaps=False),secondary_y=False)
-            fig.add_trace(go.Scatter(x=joined.index,y=joined["SOFR − IORB (bps)"],name="SOFR − IORB",line=dict(color=RED),mode="markers",connectgaps=False),secondary_y=True)
-            fig=style(fig,"Net repo and SOFR–IORB")
-            fig.update_yaxes(title_text="Basis points",secondary_y=True,showgrid=False)
-            show(fig,"repo_context_spread")
-        st.caption("SOFR–IORB is matched on the exact weekly dealer observation date. Holidays and missing values remain missing. These are descriptive comparisons, not causal evidence or point-in-time forecasts.")
-        st.download_button("Download financing and comparison series (CSV)",joined.to_csv(index_label="date"),
-                           "dealer_repo_funding_context.csv","text/csv",key="repo_context_csv")
-    except Exception:
-        st.warning("Comparison series are temporarily unavailable. The core financing data and charts remain available.")
+st.caption("Compare weekly dealer financing and the SOFR–IORB spread on the same reporting dates.")
+context_period=st.radio("Comparison period",["2026","Selected history"],horizontal=True,key="repo_context_period")
+context_view=df.loc["2026-01-01":"2026-12-31"] if context_period=="2026" else view
+if st.checkbox("Load SOFR–IORB and Treasury positions",value=True,key="repo_context"):
+    if context_view.empty:
+        st.info("No dealer observations are available for this comparison period.")
+    else:
+        try:
+            with st.spinner("Loading official comparison series…"):
+                context=load_context(tuple(context_view.index))
+            joined=context_view.join(context)
+            fig=go.Figure()
+            green="#00876c"
+            fig.add_trace(go.Scatter(x=joined.index,y=joined["Net repo"],name="Net repo (USD bn)",
+                mode="lines+markers",marker=dict(size=5),line=dict(color=BLUE,width=2.4),
+                connectgaps=False,hovertemplate="%{y:,.2f}B<extra>Net repo</extra>"))
+            fig.add_trace(go.Scatter(x=joined.index,y=joined["Repo / reverse repo"],name="Repo / reverse repo (×)",
+                yaxis="y2",mode="lines+markers",marker=dict(size=4),line=dict(color=green,width=2),
+                connectgaps=False,hovertemplate="%{y:.3f}×<extra>Repo / reverse repo</extra>"))
+            fig.add_trace(go.Scatter(x=joined.index,y=joined["SOFR − IORB (bps)"],name="SOFR − IORB (bps)",
+                yaxis="y3",mode="lines+markers",marker=dict(size=5),line=dict(color=RED,width=2.4),
+                connectgaps=False,hovertemplate="%{y:+.1f} bps<extra>SOFR − IORB</extra>"))
+            style(fig,"Net repo, repo/reverse repo ratio and SOFR–IORB",height=480)
+            fig.update_layout(
+                margin=dict(l=65,r=110,t=80,b=35),
+                legend=dict(orientation="h",y=1.04,x=0,yanchor="bottom"),
+                xaxis=dict(domain=[0,.84]),
+                yaxis=dict(title=dict(text="Net repo (USD bn)",font=dict(color=BLUE)),
+                           tickfont=dict(color=BLUE),fixedrange=False),
+                yaxis2=dict(title=dict(text="Ratio (×)",font=dict(color=green)),tickfont=dict(color=green),
+                            overlaying="y",anchor="free",position=.84,side="right",
+                            showgrid=False,zeroline=False,tickformat=".2f",fixedrange=False),
+                yaxis3=dict(title=dict(text="SOFR − IORB (bps)",font=dict(color=RED)),tickfont=dict(color=RED),
+                            overlaying="y",anchor="free",position=1,side="right",
+                            showgrid=False,zeroline=False,ticksuffix=" bps",fixedrange=False))
+            fig.add_shape(type="line",xref="paper",x0=0,x1=.84,yref="y3",y0=0,y1=0,
+                          line=dict(color="#aab7c4",width=1,dash="dot"),layer="below")
+            show(fig,"repo_context_combined")
+            st.caption("Blue = net repo (left axis); green = repo/reverse repo ratio (inner right axis); red = SOFR–IORB (outer right axis). The three axes use different units and scales; compare timing, not visual amplitudes.")
+            st.caption("SOFR–IORB is matched on the exact weekly dealer observation date. Holidays and missing values remain missing. These are descriptive comparisons, not causal evidence or point-in-time forecasts.")
+            aligned=joined[["Net repo","Repo / reverse repo","SOFR − IORB (bps)"]].dropna()
+            if len(aligned)>2:
+                r=aligned.corr()["SOFR − IORB (bps)"]
+                a,b,c=st.columns(3)
+                a.metric("Net repo vs spread (Pearson r)",f'{r["Net repo"]:.3f}' if pd.notna(r["Net repo"]) else "—")
+                b.metric("Repo ratio vs spread (Pearson r)",f'{r["Repo / reverse repo"]:.3f}' if pd.notna(r["Repo / reverse repo"]) else "—")
+                c.metric("Common matched observations",str(len(aligned)))
+            with st.expander("Net Treasury positions comparison"):
+                show(line_chart(joined,["Net repo","Net Treasury positions"],"Financing and net Treasury positions"),"repo_context_positions")
+            st.download_button("Download financing and comparison series (CSV)",joined.to_csv(index_label="date"),
+                               "dealer_repo_funding_context.csv","text/csv",key="repo_context_csv")
+        except Exception:
+            st.warning("Comparison series are temporarily unavailable. The core financing data and charts remain available.")
 
 st.download_button("Download selected weekly financing data (CSV)",view.to_csv(index_label="date"),
                    "primary_dealer_repo_weekly.csv","text/csv",key="repo_financing_csv")
@@ -274,7 +307,7 @@ with st.expander("Data sources, definitions and interpretation",expanded=False):
 - **Primary dealer net Treasury positions:** NY Fed series PDPOSGST-TOT. Net outright positions in Treasury securities excluding TIPS; includes when-issued positions. Not equivalent to gross holdings or collateral pledged.
 - **SOFR:** [NY Fed secured reference rates API](https://www.newyorkfed.org/markets/reference-rates/sofr), daily volume-weighted median Treasury repo rate.
 - **IORB:** [FRED IORB](https://fred.stlouisfed.org/series/IORB), the administered interest rate on reserve balances.
-- **SOFR − IORB:** (SOFR percent minus IORB percent) multiplied by 100, in basis points, matched to the exact dealer observation date. No interpolation or forward-fill. The matched dates are not a real-time information set because dealer statistics are released with a lag.
+- **SOFR − IORB:** (SOFR percent minus IORB percent) multiplied by 100, in basis points, matched to the exact dealer observation date. No interpolation or forward-fill. The matched dates are not a real-time information set because dealer statistics are released with a lag. The 2026 comparison defaults to the calendar year; each series uses its own labeled axis. Pearson correlations are calculated on common, non-missing observations only. They are descriptive and do not control for policy regimes or serial dependence.
 
 ### Interpretation and limitations
 The outstanding stock of dealer financing is different from daily repo transaction volume. Gross repo can rise alongside gross reverse repo when dealers expand matched-book intermediation. A rise in net repo can indicate greater net funding through the covered markets, but cannot separately identify cash supply, cash demand, collateral scarcity, dealer balance-sheet constraints or causal effects on rates. The same security or financing chain may appear across different dealer balance sheets. Gross repo and reverse repo therefore should not be added and interpreted as unique market volume. Missing reporting components remain missing rather than being treated as zero; the latest snapshot uses the most recent date with all twelve components. Charts are descriptive, aggregate and subject to reporting revisions.
