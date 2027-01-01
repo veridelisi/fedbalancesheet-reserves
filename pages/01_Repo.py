@@ -1,21 +1,11 @@
-
-# -----------------------------------------------------------------------------
-# Streamlit Dashboard — NY Fed Primary Dealer Repo / Reverse Repo
-# Son tarih + YoY + 01.01.2025 (YTD)
-# -----------------------------------------------------------------------------
-import streamlit as st
+"""Primary dealer repo financing dashboard — weekly observation dates."""
 import pandas as pd
-import numpy as np
-import requests
-from io import StringIO
-from datetime import datetime, timedelta
-import altair as alt
-import datetime as dt
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+import streamlit as st
+from dealer_repo_data import MARKETS, fetch_financing, fetch_context
 
-# ---------------------------- Page config -----------------------------
-API_URL = "https://markets.newyorkfed.org/api/pd/get/all/timeseries.csv"
-st.set_page_config(page_title="NY Fed Primary Dealer • Repo Dashboard", layout="wide")
-
+st.set_page_config(page_title="Primary Dealer Repo | VeriDelisi", layout="wide")
 
 # ---------------------------- Top nav (your template) -----------------
 cols = st.columns(12)
@@ -44,478 +34,252 @@ with cols[10]:
 with cols[11]:
     st.page_link("pages/01_USD_Funding_Map.py", label="🗺️ Map")
 
-# ---------------------------- STOP Expanded -----------------
-st.markdown(
-    """
+
+st.markdown("""
 <style>
-    [data-testid="stSidebarNav"] {display: none;}
-    section[data-testid="stSidebar"][aria-expanded="true"]{display: none;}
+[data-testid="stSidebarNav"] {display:none;}
+section[data-testid="stSidebar"][aria-expanded="true"] {display:none;}
+.block-container {padding-top:1.5rem;max-width:1350px;}
+[data-testid="stMetricValue"] {font-variant-numeric:tabular-nums;}
 </style>
-""",
-    unsafe_allow_html=True,
-)
+""", unsafe_allow_html=True)
 
-# ------------------------------ Helpers -------------------------------
-COLOR_REPO = "#2563eb"   # blue
-COLOR_RR   = "#ef4444"   # red
+BLUE, RED, INK = "#2563eb", "#dc5555", "#173b54"
+PALETTE = ["#2563eb", "#dc5555", "#009e73", "#b8860b"]
+CONFIG = {"displaylogo": False, "scrollZoom": True, "displayModeBar": True}
 
-def find_col(cols, candidates):
-    """Find a column by a list of candidate names (case-insensitive, partial)."""
-    lower = {c.lower(): c for c in cols}
-    for cand in candidates:
-        if cand.lower() in lower:
-            return lower[cand.lower()]
-    for c in cols:
-        if any(k in c.lower() for k in candidates):
-            return c
-    return None
+@st.cache_data(ttl=3600, show_spinner=False)
+def load_financing():
+    return fetch_financing()
 
-def to_num(s):
-    if pd.api.types.is_numeric_dtype(s):
-        return s
-    return pd.to_numeric(s.astype(str).str.replace(",", "").str.strip(), errors="coerce")
+@st.cache_data(ttl=3600, show_spinner=False)
+def load_context(dates):
+    return fetch_context(pd.DatetimeIndex(dates))
 
-@st.cache_data(ttl=60*60, show_spinner=False)
-def fetch_data():
-    """Load full Primary Dealer timeseries and standardize columns."""
-    r = requests.get(API_URL, timeout=60)
-    # Check for site maintenance or HTML error
-    if "text/html" in r.headers.get("Content-Type", "") or "Site Maintenance" in r.text:
-        st.warning(
-            "Site Maintenance\n\n"
-            "The page you are looking for is temporarily unavailable and will be available shortly.\n\n"
-            "We are sorry for any inconvenience and appreciate your patience.\n\n"
-            "Thank you."
-        )
-        st.stop()
-    r.raise_for_status()
-    df = pd.read_csv(StringIO(r.text))
+def fmt(value, suffix="B"):
+    return "—" if pd.isna(value) else f"${value:,.2f}{suffix}"
 
-    date_col   = find_col(df.columns, ["as of date", "date", "asof"])
-    series_col = find_col(df.columns, ["time series", "timeseries", "series", "keyid"])
-    value_col  = find_col(df.columns, ["value (millions)", "value", "amount"])
+def change(value):
+    return None if pd.isna(value) else f"{value:+,.2f}B vs prior week"
 
-    if not date_col or not series_col or not value_col:
-        raise RuntimeError(f"Missing required columns. Found: {list(df.columns)}")
+def style(fig, title, ytitle="USD billions", time_axis=True, height=370):
+    fig.update_layout(title=dict(text=title, x=0, font=dict(size=17, color=INK)),
+                      template="plotly_white", height=height,
+                      margin=dict(l=20,r=20,t=65,b=25), hovermode="x unified" if time_axis else "closest",
+                      legend=dict(orientation="h", y=1.02, x=0, yanchor="bottom"),
+                      yaxis=dict(title=ytitle, gridcolor="#e7edf2", zerolinecolor="#aab7c4"),
+                      dragmode="zoom")
+    if time_axis:
+        fig.update_xaxes(type="date", showgrid=False, rangeslider=dict(visible=True, thickness=.09))
+    return fig
 
-    out = df.rename(columns={date_col: "date", series_col: "series", value_col: "value_mn"}).copy()
-    out["date"] = pd.to_datetime(out["date"], errors="coerce")
-    out["value_mn"] = to_num(out["value_mn"])
-    return out.dropna(subset=["date"])
+def line_chart(frame, cols, title, ytitle="USD billions"):
+    fig=go.Figure()
+    for i,col in enumerate(cols):
+        fig.add_trace(go.Scatter(x=frame.index, y=frame[col], name=col,
+                                 mode="lines+markers", marker=dict(size=4),
+                                 line=dict(width=2.2,color=PALETTE[i%len(PALETTE)]),
+                                 connectgaps=False,hovertemplate="%{y:,.2f}<extra>%{fullData.name}</extra>"))
+    return style(fig,title,ytitle)
 
-# Reverse Repo (Securities In) — Treasury (exc TIPS)
-IRRA_UB_G = "PDSIRRA-UBGUTSET"   # Uncleared Bilateral General
-IRRA_UB_S = "PDSIRRA-UBSUTSET"   # Uncleared Bilateral Specified
-IRRA_CB_G = "PDSIRRA-CBGUTSET"   # Cleared Bilateral General
-IRRA_CB_S = "PDSIRRA-CBSUTSET"   # Cleared Bilateral Specified
-IRRA_GCF  = "PDSIRRA-GCFUTSET"   # GCF
-IRRA_TRI  = "PDSIRRA-TRIGUTSET"  # Triparty
+def bar_snapshot(row, title):
+    fig=go.Figure()
+    for side,color in [("Repo",BLUE),("Reverse repo",RED)]:
+        vals=[row[f"{side} | {market}"] for market in MARKETS]
+        fig.add_trace(go.Bar(x=list(MARKETS),y=vals,name=side,marker_color=color,
+                             hovertemplate="%{y:,.2f}B<extra>%{fullData.name}</extra>"))
+    fig.update_layout(barmode="group")
+    return style(fig,title,time_axis=False)
 
-# Repo (Securities Out) — Treasury (exc TIPS)
-ORA_UB_G  = "PDSORA-UBGUTSET"
-ORA_UB_S  = "PDSORA-UBSUTSET"
-ORA_CB_G  = "PDSORA-CBGUTSET"
-ORA_CB_S  = "PDSORA-CBSUTSET"
-ORA_GCF   = "PDSORA-GCFUTSET"
-ORA_TRI   = "PDSORA-TRIGUTSET"
+def net_snapshot(row):
+    vals=[row[f"Net | {market}"] for market in MARKETS]
+    fig=go.Figure(go.Bar(x=list(MARKETS),y=vals,
+        marker_color=[BLUE if pd.notna(v) and v>=0 else RED for v in vals],
+        text=[f"{v:+,.1f}" if pd.notna(v) else "" for v in vals],textposition="outside",
+        hovertemplate="%{x}: %{y:,.2f}B<extra></extra>"))
+    return style(fig,"Net financing by market",time_axis=False)
 
-TARGET = {
-    IRRA_UB_G, IRRA_UB_S, IRRA_CB_G, IRRA_CB_S, IRRA_GCF, IRRA_TRI,
-    ORA_UB_G,  ORA_UB_S,  ORA_CB_G,  ORA_CB_S,  ORA_GCF,  ORA_TRI
-}
+def show(fig,key):
+    st.plotly_chart(fig,use_container_width=True,config=CONFIG,key=key)
 
-GROUPS = {
-    # Reverse Repo groups
-    "Reverse Repo — Uncleared Bilateral": {IRRA_UB_G, IRRA_UB_S},
-    "Reverse Repo — Cleared Bilateral"  : {IRRA_CB_G, IRRA_CB_S},
-    "Reverse Repo — Treasury (GCF+Triparty)" : {IRRA_GCF, IRRA_TRI},
-    # Repo groups
-    "Repo — Uncleared Bilateral": {ORA_UB_G, ORA_UB_S},
-    "Repo — Cleared Bilateral"  : {ORA_CB_G, ORA_CB_S},
-    "Repo — Treasury (GCF+Triparty)" : {ORA_GCF, ORA_TRI},
-}
+st.title("Primary Dealer Repo Operations")
+st.caption("[New York Fed primary dealer statistics](https://www.newyorkfed.org/markets/counterparties/primary-dealers-statistics) · Treasury collateral (excluding TIPS) · Weekly outstanding financing positions")
+try:
+    with st.spinner("Loading official weekly financing data…"):
+        df=load_financing()
+except Exception:
+    st.error("The New York Fed financing series could not be retrieved. Please try refreshing.")
+    if st.button("Refresh data"):
+        load_financing.clear()
+        st.rerun()
+    st.stop()
 
-def filter_target(df):
-    return df[df["series"].isin(TARGET)].copy()
-
-def latest_date(df):
-    return df["date"].max()
-
-def nearest_on_or_before(df, when):
-    d = df[df["date"] <= when]
-    return None if d.empty else d["date"].max()
-
-def rr_repo_split(df, day):
-    """Two rows (Repo, Reverse Repo) with billions for a given day."""
-    snap = df[df["date"] == day]
-    if snap.empty:
-        return pd.DataFrame({"Type": [], "Value (bn)": []})
-    rr_mask = snap["series"].str.startswith("PDSIRRA")
-    repo_mask = snap["series"].str.startswith("PDSORA")
-    return pd.DataFrame({
-        "Type": ["Reverse Repo", "Repo"],
-        "Value (bn)": [snap[rr_mask]["value_mn"].sum()/1000.0,
-                       snap[repo_mask]["value_mn"].sum()/1000.0]
-    })
-
-def grouped_breakdown(df, day, side="repo"):
-    """Aggregate as requested (UB = Gen+Spec, CB = Gen+Spec, Treasury = GCF+Triparty)."""
-    snap = df[df["date"] == day]
-    rows = []
-    for gname, sids in GROUPS.items():
-        if side == "repo" and not gname.startswith("Repo"):
-            continue
-        if side == "rr" and not gname.startswith("Reverse"):
-            continue
-        val = snap[snap["series"].isin(sids)]["value_mn"].sum() / 1000.0
-        rows.append({"Category": gname.split(" — ")[1], "Value (bn)": val})
-    return pd.DataFrame(rows).sort_values("Value (bn)", ascending=False)
-
-def side_total_M(df, day, prefix):
-    return df[(df["date"] == day) & (df["series"].str.startswith(prefix))]["value_mn"].sum()
-
-def get_baseline(df, latest_day, choice):
-    if choice.startswith("YoY"):
-        return nearest_on_or_before(df, latest_day - timedelta(days=365)), "per selected YoY"
-    else:
-        return nearest_on_or_before(df, pd.Timestamp("2025-01-01")), "per 01.01.2025 baseline"
-
-def annual_delta_rr_repo(df, latest_day, baseline_day):
-    """Return 2-row DF: deltas (Latest − Baseline) for Repo and Reverse Repo (billions)."""
-    if baseline_day is None:
-        return pd.DataFrame({"Type": [], "Δ (bn)": []})
-    latest = rr_repo_split(df, latest_day).set_index("Type")["Value (bn)"]
-    base   = rr_repo_split(df, baseline_day).set_index("Type")["Value (bn)"]
-    for t in ["Repo", "Reverse Repo"]:
-        if t not in latest: latest.loc[t] = 0.0
-        if t not in base:   base.loc[t] = 0.0
-    delta = (latest - base)
-    return pd.DataFrame({"Type": delta.index, "Δ (bn)": delta.values})
-
-# ----------------------------- Charts ---------------------------------
-def chart_latest_two(df_two, title):
-    color = alt.Scale(domain=["Reverse Repo","Repo"], range=[COLOR_RR, COLOR_REPO])
-
-    base = alt.Chart(df_two).encode(
-        x=alt.X("Type:N", sort=["Repo", "Reverse Repo"], title=None),
-        y=alt.Y("Value (bn):Q", title="Billions of dollars")
-    )
-
-    bars = base.mark_bar().encode(
-        color=alt.Color("Type:N", scale=color, legend=None),
-        tooltip=["Type","Value (bn)"]
-    )
-
-    labels = base.mark_text(dy=-6, fontWeight="bold").encode(
-        text=alt.Text("Value (bn):Q", format=",.1f")
-    )
-
-    return (bars + labels).properties(
-        title=alt.TitleParams(text=title, anchor="start", dy=12),
-        height=280,
-        padding={"top": 28, "right": 8, "left": 8, "bottom": 8},
-    ).configure_title(fontSize=16, fontWeight="bold")
-
-
-def chart_annual_delta(df_delta, title):
-    color = alt.Scale(domain=["Reverse Repo","Repo"], range=[COLOR_RR, COLOR_REPO])
-
-    base = alt.Chart(df_delta).encode(
-        x=alt.X("Type:N", sort=["Repo", "Reverse Repo"], title=None),
-        y=alt.Y("Δ (bn):Q", title="Change (Billions of dollars)")
-    )
-
-    bars = base.mark_bar().encode(
-        color=alt.Color("Type:N", scale=color, legend=None),
-        tooltip=["Type","Δ (bn)"]
-    )
-
-    labels = base.mark_text(dy=-6, fontWeight="bold").encode(
-        text=alt.Text("Δ (bn):Q", format=",.1f")
-    )
-
-    return (bars + labels).properties(
-        title=alt.TitleParams(text=title, anchor="start", dy=12),
-        height=280,
-        padding={"top": 28, "right": 8, "left": 8, "bottom": 8},
-    ).configure_title(fontSize=16, fontWeight="bold")
-
-
-def chart_grouped(df_grouped, title):
-    # base: yatay bar + eksen formatı
-    base = (
-        alt.Chart(df_grouped)
-        .encode(
-            x=alt.X(
-                "Value (bn):Q",
-                title="Billions of dollars",
-                axis=alt.Axis(format=",.1f")   # <-- 1 ondalık, binlik ayırıcı
-            ),
-            y=alt.Y("Category:N", sort="-x", title=None),
-            tooltip=[
-                alt.Tooltip("Category:N"),
-                alt.Tooltip("Value (bn):Q", format=",.1f")  # <-- tooltip da 1 ondalık
-            ],
-        )
-    )
-
-    bars = base.mark_bar()
-
-    # bar sonuna metin etiketi (715.6 gibi)
-    labels = (
-        base.mark_text(dx=6, align="left", baseline="middle", fontWeight="bold")
-        .encode(text=alt.Text("Value (bn):Q", format=",.1f"))  # <-- 1 ondalık
-    )
-
-    return (bars + labels).properties(
-        title=alt.TitleParams(text=title, anchor="start", dy=12),
-        height=320,
-        padding={"top": 28, "right": 8, "left": 8, "bottom": 8},
-    ).configure_title(fontSize=16, fontWeight="bold")
-
-
-# ------------------------------- Data ---------------------------------
-raw = fetch_data()
-sub = filter_target(raw)
-sub["date"] = pd.to_datetime(sub["date"], errors="coerce")
-sub = sub.dropna(subset=["date"]).sort_values("date")
-LATEST = sub["date"].max()
-
-# ------------------------------- Top row ------------------------------
-st.markdown("### 🏦 Primary Dealer Repo Operations (NY Fed Desk)")
-# ---- manual refresh to bust cache ----
-ref1, ref2 = st.columns([1, 6])
-with ref1:
-    if st.button("↻ Refresh data", use_container_width=True):
-        st.cache_data.clear()
+complete=df.dropna(subset=["Repo","Reverse repo"])
+if complete.empty:
+    st.warning("No complete financing observations are available.")
+    st.stop()
+latest=complete.index[-1]
+snapshot=complete.loc[latest]
+obs,refresh=st.columns([4,1])
+with obs:
+    st.markdown(f"**Latest complete observation:** {latest:%B %d, %Y}")
+    st.caption("Reporting dates are weekly; publication normally follows the next week. The exact publication timestamp is not supplied by this series endpoint.")
+    if df.index[-1]>latest:
+        st.warning(f"Newer observations through {df.index[-1]:%b %d, %Y} are incomplete and excluded from the snapshot.")
+with refresh:
+    if st.button("↻ Refresh data",use_container_width=True):
+        load_financing.clear()
+        load_context.clear()
         st.rerun()
 
-left_top, right_top = st.columns([1.2, 2])
-
-with left_top:
-    with st.container(border=True):
-        st.caption("Latest Data")
-        st.markdown(f"<h5 style='margin:0'>{LATEST.strftime('%b %d, %Y')}</h2>", unsafe_allow_html=True)
-
-with right_top:
-    with st.container(border=True):
-        baseline_choice = st.radio(
-            "Annual baseline",
-            ["YoY (t - 1 year)", "01.01.2025"],
-            index=0,
-            horizontal=True
-        )
+st.subheader("Financing overview")
+a,b,c,d=st.columns(4)
+a.metric("Gross repo",fmt(snapshot.Repo),change(snapshot["Weekly change | Repo"]),delta_color="off")
+b.metric("Gross reverse repo",fmt(snapshot["Reverse repo"]),change(snapshot["Weekly change | Reverse repo"]),delta_color="off")
+c.metric("Net repo financing",fmt(snapshot["Net repo"]),change(snapshot["Weekly change | Net repo"]),delta_color="off")
+ratio=snapshot["Repo / reverse repo"]
+d.metric("Repo / reverse repo",f"{ratio:.2f}×" if pd.notna(ratio) else "—")
+st.caption("Repo = cash borrowing; reverse repo = cash lending, from the primary dealer perspective. Positive net repo indicates net cash borrowing in the covered financing categories, not the dealer community's total cash position.")
 
 st.divider()
-
-# ------------------------------ Row 2 ---------------------------------
-col2_l, col2_r = st.columns(2)
-
-with col2_l:
-    with st.container(border=True):
-        st.altair_chart(
-            chart_latest_two(rr_repo_split(sub, LATEST), "Latest Day: Reverse Repo vs Repo (bn)"),
-            use_container_width=True
-        )
-
-with col2_r:
-    baseline_day, baseline_label = get_baseline(sub, LATEST, baseline_choice)
-    with st.container(border=True):
-        if baseline_day is None:
-            st.info("No valid baseline date found.")
-        else:
-            ddf = annual_delta_rr_repo(sub, LATEST, baseline_day)
-            st.altair_chart(
-                chart_annual_delta(ddf, f"Annual Δ — Repo & Reverse Repo ({baseline_label})"),
-                use_container_width=True
-            )
+st.subheader("Market composition")
+left,right=st.columns(2)
+with left: show(bar_snapshot(snapshot,"Repo and reverse repo by venue"),"repo_market_gross")
+with right: show(net_snapshot(snapshot),"repo_market_net")
+table=pd.DataFrame({"Market":list(MARKETS),
+    "Repo ($bn)":[snapshot[f"Repo | {m}"] for m in MARKETS],
+    "Reverse repo ($bn)":[snapshot[f"Reverse repo | {m}"] for m in MARKETS],
+    "Net repo ($bn)":[snapshot[f"Net | {m}"] for m in MARKETS]})
+st.dataframe(table,hide_index=True,use_container_width=True,column_config={col:st.column_config.NumberColumn(format="%.2f") for col in table.columns[1:]})
 
 st.divider()
+st.subheader("Historical financing")
+preset=st.radio("History",["Since Jan 2025","Last 12 months","Last 6 months","All available","Custom"],
+                horizontal=True,label_visibility="collapsed",key="repo_period")
+earliest=df.index[0]
+starts={"Since Jan 2025":pd.Timestamp("2025-01-01"),"Last 12 months":latest-pd.DateOffset(years=1),
+        "Last 6 months":latest-pd.DateOffset(months=6),"All available":earliest}
+start=max(earliest,starts.get(preset,earliest))
+end=df.index[-1]
+if preset=="Custom":
+    dates=st.date_input("Observation range",(start.date(),end.date()),min_value=earliest.date(),max_value=end.date())
+    if len(dates)!=2:
+        st.info("Choose both a start date and an end date.")
+        st.stop()
+    start,end=map(pd.Timestamp,dates)
+view=df.loc[start:end]
+if view.empty:
+    st.info("No weekly observations in this date range.")
+    st.stop()
+st.caption(f"{view.index[0]:%b %d, %Y} – {view.index[-1]:%b %d, %Y} · Drag the chart or range slider to zoom; double-click to reset.")
 
-# ------------------------------ Row 3 ---------------------------------
-col3_l, col3_r = st.columns(2)
+left,right=st.columns(2)
+with left: show(line_chart(view,["Repo","Reverse repo"],"Gross financing positions"),"repo_history_gross")
+with right: show(line_chart(view,["Net repo"],"Net repo financing"),"repo_history_net")
+left,right=st.columns(2)
+with left:
+    weekly=view["Weekly change | Net repo"]
+    fig=go.Figure(go.Bar(x=view.index,y=weekly,marker_color=[BLUE if pd.notna(v) and v>=0 else RED for v in weekly],
+                         hovertemplate="%{y:+,.2f}B<extra></extra>"))
+    show(style(fig,"Weekly change in net repo"),"repo_weekly_change")
+with right:
+    show(line_chart(view,["Repo / reverse repo"],"Repo-to-reverse-repo ratio","Ratio"),"repo_ratio")
+side=st.radio("Breakdown",["Repo","Reverse repo","Net"],horizontal=True,key="repo_history_side")
+venue=view[[f"{side} | {m}" for m in MARKETS]].rename(columns={f"{side} | {m}":m for m in MARKETS})
+show(line_chart(venue,list(MARKETS),f"{side} financing by market"),"repo_market_history")
 
-with col3_l:
-    with st.container(border=True):
-        st.altair_chart(
-            chart_grouped(grouped_breakdown(sub, LATEST, side="repo"),
-                          "Latest Day — Repo breakdown (UB, CB, Treasury)"),
-            use_container_width=True
-        )
+st.subheader("Baseline comparison")
+baseline_type=st.radio("Compare latest complete observation with",["One year earlier","January 1, 2025"],horizontal=True)
+anchor=latest-pd.DateOffset(years=1) if baseline_type=="One year earlier" else pd.Timestamp("2025-01-01")
+eligible=complete.loc[:anchor]
+if eligible.empty:
+    st.info("No complete observation available on or before the selected baseline.")
+else:
+    baseline=eligible.iloc[-1]
+    st.caption(f"Baseline: {baseline.name:%B %d, %Y} · latest: {latest:%B %d, %Y}")
+    measures=["Repo","Reverse repo","Net repo"]
+    comparison=pd.DataFrame({"Measure":measures,"Baseline ($bn)":[baseline[m] for m in measures],
+        "Latest ($bn)":[snapshot[m] for m in measures],"Change ($bn)":[snapshot[m]-baseline[m] for m in measures]})
+    fig=go.Figure(go.Bar(x=comparison.Measure,y=comparison["Change ($bn)"],
+        marker_color=[BLUE if v>=0 else RED for v in comparison["Change ($bn)"]],
+        text=comparison["Change ($bn)"].round(2),textposition="outside"))
+    show(style(fig,"Change since selected baseline",time_axis=False,height=300),"repo_baseline")
+    st.dataframe(comparison,hide_index=True,use_container_width=True,
+                 column_config={col:st.column_config.NumberColumn(format="%.2f") for col in comparison.columns[1:]})
+    with st.expander("Baseline market breakdown"):
+        market_comparison=pd.DataFrame({"Market":list(MARKETS)})
+        for side in ("Repo","Reverse repo","Net"):
+            market_comparison[f"{side} baseline ($bn)"]=[baseline[f"{side} | {m}"] for m in MARKETS]
+            market_comparison[f"{side} change ($bn)"]=[snapshot[f"{side} | {m}"]-baseline[f"{side} | {m}"] for m in MARKETS]
+        st.dataframe(market_comparison,hide_index=True,use_container_width=True,
+                     column_config={col:st.column_config.NumberColumn(format="%.2f") for col in market_comparison.columns[1:]})
 
-with col3_r:
-    with st.container(border=True):
-        st.altair_chart(
-            chart_grouped(grouped_breakdown(sub, LATEST, side="rr"),
-                          "Latest Day — Reverse Repo breakdown (UB, CB, Treasury)"),
-            use_container_width=True
-        )
-
-# ------------------------------ Row 4 ---------------------------------
-col4_l, col4_r = st.columns(2)
-
-with col4_l:
-    with st.container(border=True):
-        if baseline_day is None:
-            st.info("No valid baseline date found.")
-        else:
-            st.altair_chart(
-                chart_grouped(grouped_breakdown(sub, baseline_day, side="repo"),
-                              f"Annual Repo breakdown ({baseline_label})"),
-                use_container_width=True
-            )
-
-with col4_r:
-    with st.container(border=True):
-        if baseline_day is None:
-            st.info("No valid baseline date found.")
-        else:
-            st.altair_chart(
-                chart_grouped(grouped_breakdown(sub, baseline_day, side="rr"),
-                              f"Annual Reverse Repo breakdown ({baseline_label})"),
-                use_container_width=True
-            )
 
 st.divider()
+st.subheader("Funding pressure indicators")
+st.caption("Compare existing financing with outright Treasury positions and SOFR relative to the interest rate on reserve balances.")
+if st.checkbox("Load Treasury positions and SOFR–IORB",key="repo_context"):
+    try:
+        with st.spinner("Loading official comparison series…"):
+            context=load_context(tuple(view.index))
+        joined=view.join(context)
+        l,r=st.columns(2)
+        with l: show(line_chart(joined,["Net repo","Net Treasury positions"],"Financing and net Treasury positions"),"repo_context_positions")
+        with r:
+            fig=make_subplots(specs=[[{"secondary_y":True}]])
+            fig.add_trace(go.Scatter(x=joined.index,y=joined["Net repo"],name="Net repo",line=dict(color=BLUE),mode="lines+markers",connectgaps=False),secondary_y=False)
+            fig.add_trace(go.Scatter(x=joined.index,y=joined["SOFR − IORB (bps)"],name="SOFR − IORB",line=dict(color=RED),mode="markers",connectgaps=False),secondary_y=True)
+            fig=style(fig,"Net repo and SOFR–IORB")
+            fig.update_yaxes(title_text="Basis points",secondary_y=True,showgrid=False)
+            show(fig,"repo_context_spread")
+        st.caption("SOFR–IORB is matched on the exact weekly dealer observation date. Holidays and missing values remain missing. These are descriptive comparisons, not causal evidence or point-in-time forecasts.")
+        st.download_button("Download financing and comparison series (CSV)",joined.to_csv(index_label="date"),
+                           "dealer_repo_funding_context.csv","text/csv",key="repo_context_csv")
+    except Exception:
+        st.warning("Comparison series are temporarily unavailable. The core financing data and charts remain available.")
 
-# ==================== Net (Repo − Reverse Repo) • Daily Series ====================
-with st.container(border=True):
-    st.subheader("Net (Repo − Reverse Repo) — Daily series")
+st.download_button("Download selected weekly financing data (CSV)",view.to_csv(index_label="date"),
+                   "primary_dealer_repo_weekly.csv","text/csv",key="repo_financing_csv")
 
-    # 1) Sadece PDSORA/PDSIRRA'ları al ve 'side' kolonu oluştur
-    tmp = sub[sub["series"].str.startswith(("PDSORA", "PDSIRRA"))].copy()
-    tmp["side"] = np.where(tmp["series"].str.startswith("PDSORA"), "repo", "rr")
-
-    # 2) Günlük toplamlar (M$) → pivot
-    daily = (
-        tmp.pivot_table(index="date", columns="side", values="value_mn", aggfunc="sum", fill_value=0)
-           .reset_index()
-           .sort_values("date")
-    )
-    # 3) Net (bn $)
-    daily["net_bn"] = (daily.get("repo", 0) - daily.get("rr", 0)) / 1000.0
-
-    # 4) Aralık seçimi (YoY veya 01.01.2025 → Latest)
-    if baseline_choice.startswith("YoY"):
-        start_day = nearest_on_or_before(sub, LATEST - timedelta(days=365))
-        title = "Daily Net (Repo − RR) — last ~1 year"
-    else:
-        start_day = nearest_on_or_before(sub, pd.Timestamp("2025-01-01"))
-        title = "Daily Net (Repo − RR) — since 01.01.2025"
-
-    if start_day is None:
-        st.info("No valid start date found for the selected range.")
-    else:
-        series = daily[daily["date"] >= start_day].copy()
-        series["Sign"] = np.where(series["net_bn"] >= 0, "Positive", "Negative")
-
-        # 5) Altair: pozitif = mavi, negatif = kırmızı; iki ayrı layer ile çiz
-        color_scale = alt.Scale(domain=["Positive", "Negative"], range=[COLOR_REPO, COLOR_RR])
-
-        base = alt.Chart(series).encode(
-            x=alt.X("date:T", title=None),
-            y=alt.Y("net_bn:Q", title="Billions of dollars", axis=alt.Axis(format=",.1f")),
-            tooltip=[
-                alt.Tooltip("date:T", title="Date"),
-                alt.Tooltip("net_bn:Q", title="Net (bn $)", format=",.1f")
-            ],
-        )
-
-        zero = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(strokeDash=[4, 4]).encode(y="y:Q")
-
-        pos_line = base.transform_filter(alt.datum.Sign == "Positive")\
-                       .mark_line(strokeWidth=2)\
-                       .encode(color=alt.value(COLOR_REPO))
-
-        neg_line = base.transform_filter(alt.datum.Sign == "Negative")\
-                       .mark_line(strokeWidth=2)\
-                       .encode(color=alt.value(COLOR_RR))
-
-        pos_pts = base.transform_filter(alt.datum.Sign == "Positive")\
-                      .mark_point(size=25, filled=True)\
-                      .encode(color=alt.value(COLOR_REPO))
-
-        neg_pts = base.transform_filter(alt.datum.Sign == "Negative")\
-                      .mark_point(size=25, filled=True)\
-                      .encode(color=alt.value(COLOR_RR))
-
-        chart = (zero + pos_line + neg_line + pos_pts + neg_pts).properties(
-            title=alt.TitleParams(text=title, anchor="start", dy=12),
-            height=320,
-            padding={"top": 28, "right": 8, "left": 8, "bottom": 8},
-        ).configure_title(fontSize=16, fontWeight="bold")
-
-        st.altair_chart(chart, use_container_width=True)
-
-
-
-# ------------------------------ Methodology ---------------------------
-st.markdown("### 📋 Methodology")
-with st.expander("🔎 Click to expand methodology details", expanded=False):
+st.divider()
+st.subheader("Methodology")
+with st.expander("Data sources, definitions and interpretation",expanded=False):
     st.markdown("""
-**What this page shows**  
-- 🔁 Primary dealer **Repo** and **Reverse Repo** activity by market segment, with change vs **YoY** or **2025-01-01** baselines.
+### Scope and sources
+- **Primary source:** [Federal Reserve Bank of New York — Primary Dealer Statistics](https://www.newyorkfed.org/markets/counterparties/primary-dealers-statistics).
+- **API:** [NY Fed Markets Data APIs](https://markets.newyorkfed.org/static/docs/markets-api.html). The dashboard reads the twelve selected series directly from the SBN2024 reporting structure (July 2024 onward), not from spreadsheets or scraped charts.
+- **Coverage:** U.S. Treasury securities, excluding TIPS, in the reported repo and reverse repo categories. These are aggregated primary dealer financing balances, not total U.S. repo market activity or direct Federal Reserve repo operations. Other collateral classes and other financing instruments are excluded.
+- **Frequency:** weekly reporting observation dates, normally Wednesday. The NY Fed normally releases the previous week's data on Thursday; observation dates are not release dates. Values may be revised.
+- **Units:** the source financing amounts are reported in USD millions; divided by 1,000 to display USD billions.
 
----
+### Market segments and calculations
+| Market | Repo (securities out) | Reverse repo (securities in) |
+|---|---|---|
+| Uncleared bilateral | PDSORA-UBGUTSET + PDSORA-UBSUTSET | PDSIRRA-UBGUTSET + PDSIRRA-UBSUTSET |
+| Cleared bilateral | PDSORA-CBGUTSET + PDSORA-CBSUTSET | PDSIRRA-CBGUTSET + PDSIRRA-CBSUTSET |
+| Tri-party | PDSORA-TRIGUTSET | PDSIRRA-TRIGUTSET |
+| GCF | PDSORA-GCFUTSET | PDSIRRA-GCFUTSET |
 
-### 🗂️ Data source
-- 🏦 **Federal Reserve Bank of New York — Primary Dealer Statistics**  
-  • File: **timeseries.csv** (dealer financing volumes)  
-  • Coverage: Repo and Reverse Repo, multiple segments and collateral types  
-  • Frequency: **Daily business days** (market holidays excluded)
+- **Repo:** cash borrowing against securities from the dealer perspective.
+- **Reverse repo:** cash lending against securities from the dealer perspective.
+- **Gross repo / reverse repo:** the sum of the four respective market categories, combining general and specified collateral where separately reported.
+- **Net repo:** gross repo minus gross reverse repo. Positive values indicate net cash borrowing within the covered categories; negative values indicate net cash lending. This difference is not the dealer's total funding requirement or outright securities inventory.
+- **Net repo by market:** repo minus reverse repo in each venue; the four values sum to the covered net repo total when all components are available.
+- **Weekly change:** current observation minus the observation exactly seven calendar days before; unavailable if either is missing.
+- **Repo-to-reverse-repo ratio:** gross repo divided by gross reverse repo. Undefined if gross reverse repo is zero or missing.
+- **Baseline comparison:** the latest complete weekly observation compared with the nearest complete observation on or before the chosen anchor. The actual baseline date is displayed.
 
----
+### Funding pressure indicators
+- **Primary dealer net Treasury positions:** NY Fed series PDPOSGST-TOT. Net outright positions in Treasury securities excluding TIPS; includes when-issued positions. Not equivalent to gross holdings or collateral pledged.
+- **SOFR:** [NY Fed secured reference rates API](https://www.newyorkfed.org/markets/reference-rates/sofr), daily volume-weighted median Treasury repo rate.
+- **IORB:** [FRED IORB](https://fred.stlouisfed.org/series/IORB), the administered interest rate on reserve balances.
+- **SOFR − IORB:** (SOFR percent minus IORB percent) multiplied by 100, in basis points, matched to the exact dealer observation date. No interpolation or forward-fill. The matched dates are not a real-time information set because dealer statistics are released with a lag.
 
-### 🧱 Field mapping & grouping (applied to both Repo and Reverse Repo)
-- **Uncleared Bilateral** = *General* + *Specified*  
-- **Cleared Bilateral** = *General* + *Specified*  
-- **Treasury** = *GCF* + *Triparty*  
-> These rollups align granular categories in `timeseries.csv` to three headline buckets for clarity.
+### Interpretation and limitations
+The outstanding stock of dealer financing is different from daily repo transaction volume. Gross repo can rise alongside gross reverse repo when dealers expand matched-book intermediation. A rise in net repo can indicate greater net funding through the covered markets, but cannot separately identify cash supply, cash demand, collateral scarcity, dealer balance-sheet constraints or causal effects on rates. The same security or financing chain may appear across different dealer balance sheets. Gross repo and reverse repo therefore should not be added and interpreted as unique market volume. Missing reporting components remain missing rather than being treated as zero; the latest snapshot uses the most recent date with all twelve components. Charts are descriptive, aggregate and subject to reporting revisions.
+""")
 
----
-
-### 🎯 Baseline selection (comparison anchor)
-- 📆 **YoY (t − 1 year)**: uses the **nearest on/before** trading day ~1 year before the latest date.  
-- 🎯 **2025-01-01**: uses the **nearest on/before** 2025-01-01 trading day.  
-> 🧭 “Nearest on/before” avoids gaps when the exact calendar date is a weekend/holiday.
-
----
-
-### 🔢 Units & scaling
-- All charts display **Billions of dollars (B)**.  
-- Any “net impact” tiles or deltas are also shown in **$B**.
-
----
-
-### 📊 Chart notes
-- Segments are shown **side-by-side** to compare relative move and level.  
-- Tooltips report exact values and the chosen baseline date used for the comparison.  
-- If a segment is missing for a day, it is **not forward-filled** to avoid synthetic volume.
-
----
-
-### ⚠️ Caveats
-- 📅 Publication timing: the CSV can revise; small back-fills may occur.  
-- 🔄 Category overlap: dealers may shift volume across segments (e.g., triparty ↔ bilateral); interpret **mix shifts** carefully.  
-- 🧮 Our grouping is a **presentation rollup**; it does **not** change the underlying totals from the CSV.
-
----
-
-### 🗺️ Glossary
-- **General vs Specified**: collateral pool vs named security.  
-- **GCF**: centrally cleared GC repo service.  
-- **Triparty**: agent-managed collateral and settlement (e.g., BNYM).  
-- **Bilateral**: directly negotiated between counterparties (cleared or uncleared).
-    """)
-
-# --------------------------- Footer -------------------------------
 st.markdown("---")
-st.markdown(
-    """
-    <div style="text-align:center;color:#64748b;font-size:0.95rem;padding:20px 0;">
-        <a href="https://veridelisi.substack.com/">Veri Delisi</a>🚀 <br>
-        <em>Engin Yılmaz • Amherst • September 2025 </em>
-    </div>
-    """,
-    unsafe_allow_html=True
-)
+st.markdown("""<div style="text-align:center;color:#64748b;font-size:.95rem;padding:20px 0;">
+<a href="https://veridelisi.substack.com/">Veri Delisi</a> 🚀<br>
+<em>Engin Yılmaz • Amherst • September 2025</em></div>""",unsafe_allow_html=True)
