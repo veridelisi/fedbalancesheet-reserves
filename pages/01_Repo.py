@@ -34,15 +34,16 @@ with cols[10]:
 with cols[11]:
     st.page_link("pages/01_USD_Funding_Map.py", label="🗺️ Map")
 
-
-st.markdown("""
+# ---------------------------- STOP Expanded -----------------
+st.markdown(
+    """
 <style>
-[data-testid="stSidebarNav"] {display:none;}
-section[data-testid="stSidebar"][aria-expanded="true"] {display:none;}
-.block-container {padding-top:1.5rem;max-width:1350px;}
-[data-testid="stMetricValue"] {font-variant-numeric:tabular-nums;}
+    [data-testid="stSidebarNav"] {display: none;}
+    section[data-testid="stSidebar"][aria-expanded="true"]{display: none;}
 </style>
-""", unsafe_allow_html=True)
+""",
+    unsafe_allow_html=True,
+)
 
 BLUE, RED, INK = "#2563eb", "#dc5555", "#173b54"
 PALETTE = ["#2563eb", "#dc5555", "#009e73", "#b8860b"]
